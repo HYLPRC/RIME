@@ -2,7 +2,7 @@
 
 RIME is a path-based framework for link prediction in biomedical knowledge graphs. It extends the neural Bellman–Ford backbone from NBFNet and the biomedical training and evaluation pipeline from BioPathNet. [NBFNet paper](https://arxiv.org/abs/2106.06935) · [BioPathNet paper](https://doi.org/10.1038/s41551-025-01598-z)
 
-The implementation uses all three RIME modules. **M1** computes hop logits from the query relation embedding. **M2** adds a learned hop prior for each directed relation. **M3** applies a residual feature gate to the concatenated path representation and query embedding before link scoring. These modules are part of every model instantiated by the release configs.
+![Overview of the RIME framework](assets/rime_framework.png)
 
 ## Installation
 
