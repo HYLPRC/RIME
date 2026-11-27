@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rime-biomedical"
+version = "0.1.0"
+description = "Relation-conditioned path reasoning for biomedical knowledge graph completion"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+    "torch==2.0.1",
+    "torch-scatter==2.1.2",
+    "torchdrug==0.2.1",
+    "numpy==1.26.4",
+    "scipy<1.14",
+    "ogb==1.3.6",
+    "tqdm",
+    "PyYAML",
+    "easydict",
+]
+
+[project.scripts]
+rime = "rime.run:main"
+
+[tool.setuptools]
+packages = ["rime"]

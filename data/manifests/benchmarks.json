@@ -1,0 +1,476 @@
+{
+  "data/Disease-Gene": {
+    "entity_types.txt": {
+      "newline_count": 50485,
+      "sha256": "4af1c41c04049aac2a0391ddd324dba0ec07e0d796c415ed126971302146f1b4"
+    },
+    "test.txt": {
+      "newline_count": 13082,
+      "sha256": "a2e72f1cacfcd27474aaefcd9c13c313486015148926f2d56fb895eec2cf60f4"
+    },
+    "train1.txt": {
+      "newline_count": 292376,
+      "sha256": "32a6fbd67e8617ba9ddb9803497edcfa9a8fc7461b6983bdc8546e80dcc7b1e9"
+    },
+    "train2.txt": {
+      "newline_count": 91574,
+      "sha256": "27d62005b4057dac2b7a7dc2754b18d50528c03173f51a39d60c81748d243725"
+    },
+    "valid.txt": {
+      "newline_count": 26164,
+      "sha256": "622320d8f34db055e622cad4d54faeb6982a23ad5c7f79ec88ed5d50cc4f8ab4"
+    }
+  },
+  "data/Disease-Gene_inductive_disease_seed42": {
+    "entity_types.txt": {
+      "newline_count": 50485,
+      "sha256": "4af1c41c04049aac2a0391ddd324dba0ec07e0d796c415ed126971302146f1b4"
+    },
+    "test.txt": {
+      "newline_count": 26047,
+      "sha256": "4a7453ad311cdc3e80b22b6ab801534e49b7ff5864d8d5dda8d9fa25b4f6935e"
+    },
+    "train1.txt": {
+      "newline_count": 292376,
+      "sha256": "32a6fbd67e8617ba9ddb9803497edcfa9a8fc7461b6983bdc8546e80dcc7b1e9"
+    },
+    "train2.txt": {
+      "newline_count": 89684,
+      "sha256": "6422508b91c843778d834d405eb8c0676c72ba2764f0e146bb39275a2a852718"
+    },
+    "valid.txt": {
+      "newline_count": 15089,
+      "sha256": "0b88b4ad2f254cdbb5acab98a76076b11739d2b867f27ca072f1c762692e1927"
+    }
+  },
+  "data/KR4SL_inductive_thr0_0": {
+    "entity_types.txt": {
+      "newline_count": 30187,
+      "sha256": "94905b5b6b3d8f613ee636a02c5479a73850f46d45ffc51e987149f355831313"
+    },
+    "test.txt": {
+      "newline_count": 2021,
+      "sha256": "a7274374a9500d619c61f39947a5feeabb651428ecf63275d0474771b4d759a4"
+    },
+    "test_graph.txt": {
+      "newline_count": 156446,
+      "sha256": "a3c52e24eaec28923f962d6bcc881747ab05a055f422d329eaa67cb99a9c20c8"
+    },
+    "train1.txt": {
+      "newline_count": 219267,
+      "sha256": "a24e1c38ad397bd58accf6aaec675fecc102924ff32f76eaeb3e0ef7d548a5e6"
+    },
+    "train2.txt": {
+      "newline_count": 4442,
+      "sha256": "522698c39043fd41bb40a4e0cfc46249b79ca0abfe9edb3f2ed1c0067262c274"
+    },
+    "valid.txt": {
+      "newline_count": 3332,
+      "sha256": "5ae0b358e6c3adb048b4dd92424b7bbc70e2f12920b817b7b67ff2f79372656d"
+    }
+  },
+  "data/KR4SL_inductive_thr0_3": {
+    "entity_types.txt": {
+      "newline_count": 30187,
+      "sha256": "94905b5b6b3d8f613ee636a02c5479a73850f46d45ffc51e987149f355831313"
+    },
+    "test.txt": {
+      "newline_count": 1649,
+      "sha256": "21a091d547e54c4b3b5645ef26e9a267c2feae1abda08cfc80bdfd42c2d93d1f"
+    },
+    "test_graph.txt": {
+      "newline_count": 155915,
+      "sha256": "ca742444a22860c6b70471b8f3fd902c336c3e847380634318f144fa247ce3ae"
+    },
+    "train1.txt": {
+      "newline_count": 219267,
+      "sha256": "a24e1c38ad397bd58accf6aaec675fecc102924ff32f76eaeb3e0ef7d548a5e6"
+    },
+    "train2.txt": {
+      "newline_count": 3173,
+      "sha256": "d7f6c1fe42af2b95c8712f66a3d6b88980867d7e564a90bfbf8fe0a3df6dd5d3"
+    },
+    "valid.txt": {
+      "newline_count": 1638,
+      "sha256": "7f5e50670134725f67e5daecd60224467025ed3362256226a500efcf8c652efc"
+    }
+  },
+  "data/KR4SL_inductive_thr0_3_train_valid": {
+    "entity_types.txt": {
+      "newline_count": 30187,
+      "sha256": "94905b5b6b3d8f613ee636a02c5479a73850f46d45ffc51e987149f355831313"
+    },
+    "test.txt": {
+      "newline_count": 1649,
+      "sha256": "21a091d547e54c4b3b5645ef26e9a267c2feae1abda08cfc80bdfd42c2d93d1f"
+    },
+    "test_graph.txt": {
+      "newline_count": 155915,
+      "sha256": "ca742444a22860c6b70471b8f3fd902c336c3e847380634318f144fa247ce3ae"
+    },
+    "train1.txt": {
+      "newline_count": 219267,
+      "sha256": "a24e1c38ad397bd58accf6aaec675fecc102924ff32f76eaeb3e0ef7d548a5e6"
+    },
+    "train2.txt": {
+      "newline_count": 3173,
+      "sha256": "d7f6c1fe42af2b95c8712f66a3d6b88980867d7e564a90bfbf8fe0a3df6dd5d3"
+    },
+    "valid.txt": {
+      "newline_count": 2343,
+      "sha256": "9468ced15058a14deca6daae5c94fc6392630e6d66e9548baa85653b74d2f771"
+    }
+  },
+  "data/PC_KEGG_0602": {
+    "entity_types.txt": {
+      "newline_count": 31409,
+      "sha256": "295f3491dd5cda598b28742b0b5b0a2516ec363c5167e543e234be28c95f2c68"
+    },
+    "test.txt": {
+      "newline_count": 6437,
+      "sha256": "47fc22ebbe9ffdee716380cac3e6112695967685c4f52fd55625a447fe1a8c07"
+    },
+    "train1.txt": {
+      "newline_count": 1884146,
+      "sha256": "7eada252e712da7788f02a546e66dfa9ce3fb6f60be29af493de5b561f0d02e3"
+    },
+    "train2.txt": {
+      "newline_count": 22701,
+      "sha256": "ece1da17803af98ef7210e38c48627a2619ee2e4d17d19156eadd5e970a544de"
+    },
+    "valid.txt": {
+      "newline_count": 3226,
+      "sha256": "666c57cc14a465766ad7ec1ac7b169c347e2ffa8fb65296c3a52abdfa87d7c62"
+    }
+  },
+  "data/PC_KEGG_0602_inductive_gene_seed42": {
+    "entity_types.txt": {
+      "newline_count": 31409,
+      "sha256": "295f3491dd5cda598b28742b0b5b0a2516ec363c5167e543e234be28c95f2c68"
+    },
+    "test.txt": {
+      "newline_count": 6551,
+      "sha256": "97caea432fecc2740a9423d8599faa83cb9f93584475a6895d5e93c5f55a1727"
+    },
+    "train1.txt": {
+      "newline_count": 1884146,
+      "sha256": "7eada252e712da7788f02a546e66dfa9ce3fb6f60be29af493de5b561f0d02e3"
+    },
+    "train2.txt": {
+      "newline_count": 22583,
+      "sha256": "9ce5e21935b45aefe6fa38c5c7648bff0d455fa3373ecf8780d7d10c3b05016a"
+    },
+    "valid.txt": {
+      "newline_count": 3233,
+      "sha256": "71d365abfa71e75a25fa9b3a3ab6cdbafd8781a8b0b79cbebcda69850c2e8e6f"
+    }
+  },
+  "data/SL_thr_three": {
+    "entity_types.txt": {
+      "newline_count": 42547,
+      "sha256": "a96c6a7fa420f521a9a9c294d32d0ef1347fdec1bc07d0a7ea1f963cf445616d"
+    },
+    "test.txt": {
+      "newline_count": 5308,
+      "sha256": "195f41f407c127b3776c08c585494e379b67de00bd02ebf2d497ee0a6b61c1f7"
+    },
+    "train1.txt": {
+      "newline_count": 392938,
+      "sha256": "ec782d5392adf63bfc48b6e7b5796f63f4cac28c8f060f10391da79b6cf53930"
+    },
+    "train2.txt": {
+      "newline_count": 7485,
+      "sha256": "7b921ef60a2d5ae0649091b1536c93198c7fd6833fce5f1f548616f7a0c18e90"
+    },
+    "valid.txt": {
+      "newline_count": 2707,
+      "sha256": "2f0beae02eaf56d70e7a9745099a18686984552f180e527530fdb6b0a4c1e302"
+    }
+  },
+  "data/SL_thr_zero": {
+    "entity_types.txt": {
+      "newline_count": 42547,
+      "sha256": "a96c6a7fa420f521a9a9c294d32d0ef1347fdec1bc07d0a7ea1f963cf445616d"
+    },
+    "test.txt": {
+      "newline_count": 7049,
+      "sha256": "bdb68397ac7dba41dce51cd2079cc14b1dc422cff3ce77b11c1f0ed3dec3d159"
+    },
+    "train1.txt": {
+      "newline_count": 396619,
+      "sha256": "03cd3d28f1a0bcd24697230ddad0976d7d607778ccbe224447d83b6f413cea8b"
+    },
+    "train2.txt": {
+      "newline_count": 9878,
+      "sha256": "068db5b6d0d8b005b45e11562ffab8e7faab06650e7d2bccb1a4e11a37bfc36a"
+    },
+    "valid.txt": {
+      "newline_count": 3533,
+      "sha256": "f39440eaa6cc41be3a92faa3d847a632e0e03591a6a280d0cb028f2127bc3ec8"
+    }
+  },
+  "data/disease_files/adrenal_gland_42": {
+    "entity_types.txt": {
+      "newline_count": 129185,
+      "sha256": "b3167a929785c03a1669a3fe3e50b3cb41600119b6c64853274e52f5f5507b85"
+    },
+    "test.txt": {
+      "newline_count": 339,
+      "sha256": "be96bdb877b99d30d5dbfb2a0bfa7117f1a0e1a4d126a35408bf557c0d815c54"
+    },
+    "train1.txt": {
+      "newline_count": 5731564,
+      "sha256": "5b07cbad6b67ec3b5cf6ddbd6ba8d5f316dcf7a0fd2237d23218cf384987ec32"
+    },
+    "train2.txt": {
+      "newline_count": 32941,
+      "sha256": "90153946ad2e60b83ea4b573555ee6c1b449ddb1b9ccf74f63b293fae5b1472f"
+    },
+    "valid.txt": {
+      "newline_count": 4706,
+      "sha256": "42b3ea11a8ad38f5b2de4ff58a783206626fce5f4f3faf897df8aeb61b743e51"
+    }
+  },
+  "data/disease_files/adrenal_gland_42_inductive_disease_seed42": {
+    "entity_types.txt": {
+      "newline_count": 129185,
+      "sha256": "b3167a929785c03a1669a3fe3e50b3cb41600119b6c64853274e52f5f5507b85"
+    },
+    "test.txt": {
+      "newline_count": 8546,
+      "sha256": "acead132b7ee8b78b22ce1c93935158867ab8ddbb29a70bb8e5d946fac6c6b79"
+    },
+    "train1.txt": {
+      "newline_count": 5731564,
+      "sha256": "5b07cbad6b67ec3b5cf6ddbd6ba8d5f316dcf7a0fd2237d23218cf384987ec32"
+    },
+    "train2.txt": {
+      "newline_count": 25859,
+      "sha256": "bdb7cbe4f0bdf16e6725699d9804bb5cc02b422eabd04a1c04285ed5e6968163"
+    },
+    "valid.txt": {
+      "newline_count": 3581,
+      "sha256": "da433e69cdaf3e98012498449a998dc6ee5a0cb16e792f7b4192dcb86d01ec85"
+    }
+  },
+  "data/disease_files/anemia_42": {
+    "entity_types.txt": {
+      "newline_count": 129178,
+      "sha256": "f53ef7f734c1f6949bb1cf62ea9599d8969b1b32ce4b45e208c19d39ef24df34"
+    },
+    "test.txt": {
+      "newline_count": 615,
+      "sha256": "f8f07062e5080b0ec4bb5dfcdac3e40c86c76ad4159f1987a8851b0b490a4ebb"
+    },
+    "train1.txt": {
+      "newline_count": 5711419,
+      "sha256": "5126735532dfaa129fdd704b6fe953804ac0a005d24cc1a66ee2b670851e9f73"
+    },
+    "train2.txt": {
+      "newline_count": 33413,
+      "sha256": "2115bc05e0c162b50ce10b9183557b40051ac1fb1c68bd4cdbf06a4b97252dc2"
+    },
+    "valid.txt": {
+      "newline_count": 4773,
+      "sha256": "8b0c5af78ea43c594dd58b72975613b9ac564a215cc3c3784e0399f33363f22e"
+    }
+  },
+  "data/disease_files/anemia_42_inductive_disease_seed42": {
+    "entity_types.txt": {
+      "newline_count": 129178,
+      "sha256": "f53ef7f734c1f6949bb1cf62ea9599d8969b1b32ce4b45e208c19d39ef24df34"
+    },
+    "test.txt": {
+      "newline_count": 8034,
+      "sha256": "a2eb13d395063e1c4d30f6b8d327d31ec7af99b9e6b008162533f46088f3cb0e"
+    },
+    "train1.txt": {
+      "newline_count": 5711419,
+      "sha256": "5126735532dfaa129fdd704b6fe953804ac0a005d24cc1a66ee2b670851e9f73"
+    },
+    "train2.txt": {
+      "newline_count": 27530,
+      "sha256": "1d13d808a5cd2f4f08a597c5ccee90218f345682e8b95f01a4d5f4cd6d15125f"
+    },
+    "valid.txt": {
+      "newline_count": 3237,
+      "sha256": "773a11fe2e8e2079a4942f4429716c0916b6d7a636892a9ccfbdf9b77741bf9e"
+    }
+  },
+  "data/disease_files/cardiovascular_42": {
+    "entity_types.txt": {
+      "newline_count": 129158,
+      "sha256": "4067f41d15b6b13a2c6c1eefb927a0cba8eeb2adbaddf2a2342546514b1f1db4"
+    },
+    "test.txt": {
+      "newline_count": 3600,
+      "sha256": "98b6acb5028f2406ecd9e7a3678be5363e209a9abfe564f0e9531fff1fe356e9"
+    },
+    "train1.txt": {
+      "newline_count": 5696270,
+      "sha256": "58f4d357e3879f0fa9bdd2b928c80bda1df49d240e4fc52a544ddafd678c2b7a"
+    },
+    "train2.txt": {
+      "newline_count": 31867,
+      "sha256": "47b03dd8841eb1277d6cbf0ec4b9347bab7f9e9ad1e30ad09a1d1c88929fd3a3"
+    },
+    "valid.txt": {
+      "newline_count": 4553,
+      "sha256": "203c2c541bf46fc1143dd452cf84be18794424cc9ae66c6e50e2a78c681dea3d"
+    }
+  },
+  "data/disease_files/cardiovascular_42_inductive_disease_seed42": {
+    "entity_types.txt": {
+      "newline_count": 129158,
+      "sha256": "4067f41d15b6b13a2c6c1eefb927a0cba8eeb2adbaddf2a2342546514b1f1db4"
+    },
+    "test.txt": {
+      "newline_count": 8717,
+      "sha256": "93466991a8c043acf7ee1cb0dd180659bb173846bd85702b4b996b9cad081a81"
+    },
+    "train1.txt": {
+      "newline_count": 5696270,
+      "sha256": "58f4d357e3879f0fa9bdd2b928c80bda1df49d240e4fc52a544ddafd678c2b7a"
+    },
+    "train2.txt": {
+      "newline_count": 28024,
+      "sha256": "7e4dfe1612cf2258fbc083d17b5cee343b3d85648fb1a3d238baa3023662005f"
+    },
+    "valid.txt": {
+      "newline_count": 3279,
+      "sha256": "f6f1cdf428bdb38b4a268e147427fce5a318fe3229cf2968c55addae3ddfda53"
+    }
+  },
+  "data/disease_files/cell_proliferation_42": {
+    "entity_types.txt": {
+      "newline_count": 129087,
+      "sha256": "8371f5c89cb67a5c85219a4d5ed52781e2c9b4f1df00b9d06c231195cd133908"
+    },
+    "test.txt": {
+      "newline_count": 2150,
+      "sha256": "7e257e087f685d1be9475ba1116df2605c9408fe95c1e90905384c35b6751241"
+    },
+    "train1.txt": {
+      "newline_count": 5690180,
+      "sha256": "965899de8a05f9c2d40b72511b6e2c86a6fe9b2362c01e275e370518376216e3"
+    },
+    "train2.txt": {
+      "newline_count": 33358,
+      "sha256": "ccf5eb9b1cd6b7abe929cb2a1060908b8d83b0a67488bf4a8f2042009bc24a53"
+    },
+    "valid.txt": {
+      "newline_count": 4766,
+      "sha256": "6e403405f5674e10bb0f2cc6b821bc1b60963d6b8813554bd0b40c1413718f82"
+    }
+  },
+  "data/disease_files/cell_proliferation_42_inductive_disease_seed42": {
+    "entity_types.txt": {
+      "newline_count": 129087,
+      "sha256": "8371f5c89cb67a5c85219a4d5ed52781e2c9b4f1df00b9d06c231195cd133908"
+    },
+    "test.txt": {
+      "newline_count": 6308,
+      "sha256": "e96d345c69d89b09b02bddca2a80915e0a88df855de6202a293a948fae9aecd3"
+    },
+    "train1.txt": {
+      "newline_count": 5690180,
+      "sha256": "965899de8a05f9c2d40b72511b6e2c86a6fe9b2362c01e275e370518376216e3"
+    },
+    "train2.txt": {
+      "newline_count": 30022,
+      "sha256": "6497a89ab8419a844c5fca4a202bc18b2a37be58c16821049756d9baa6ca854e"
+    },
+    "valid.txt": {
+      "newline_count": 3944,
+      "sha256": "ffd0e0cc15171218919da2c131ec636aaf50363cf0901d4080e4326f3c740950"
+    }
+  },
+  "data/disease_files/mental_health_42": {
+    "entity_types.txt": {
+      "newline_count": 129150,
+      "sha256": "335261c077d904bb6a95d2b344084e1e0f7e0215126682d9a2650819794be64f"
+    },
+    "test.txt": {
+      "newline_count": 1315,
+      "sha256": "28840b13d056033f391cd751c4d931002989d6341773a4adf24b325bdf282288"
+    },
+    "train1.txt": {
+      "newline_count": 5692196,
+      "sha256": "d1edabceb06c30fb273ef3720d9171afb51670943ae442680bb12f0920a9efd7"
+    },
+    "train2.txt": {
+      "newline_count": 33953,
+      "sha256": "251f47ef60f423df8ea824fc739aada6460c9470b387a1b148081576b915bd87"
+    },
+    "valid.txt": {
+      "newline_count": 4850,
+      "sha256": "8ce8698b0f5bad8319122452fc4651c4cc0ee6341dcc86cc95d6280776b6dc34"
+    }
+  },
+  "data/disease_files/mental_health_42_inductive_disease_seed42": {
+    "entity_types.txt": {
+      "newline_count": 129150,
+      "sha256": "335261c077d904bb6a95d2b344084e1e0f7e0215126682d9a2650819794be64f"
+    },
+    "test.txt": {
+      "newline_count": 8776,
+      "sha256": "f42d72b1b98af121072a775f03dda074c734be0b2dc0baa38a2ecb5083966604"
+    },
+    "train1.txt": {
+      "newline_count": 5692196,
+      "sha256": "d1edabceb06c30fb273ef3720d9171afb51670943ae442680bb12f0920a9efd7"
+    },
+    "train2.txt": {
+      "newline_count": 26580,
+      "sha256": "36c157e1b5dc6204c385d897782d72983d5fe2e0992eff54def3abaf3cd60809"
+    },
+    "valid.txt": {
+      "newline_count": 4762,
+      "sha256": "0fd41ab509c3e17d7cb4b78ea94d295d4dff3a21b574a2524b8f58312b91aeca"
+    }
+  },
+  "data/lnctardppi": {
+    "entity_types.txt": {
+      "newline_count": 16844,
+      "sha256": "3899033994c0bc45700be52eb36a44102b1358b6bc355f267c6d2c284f42969f"
+    },
+    "test.txt": {
+      "newline_count": 609,
+      "sha256": "a6917870ab5113ff1d20f4aa4ac1caf7f6d04a89ee1b629c7a94a07532ec17b5"
+    },
+    "train1.txt": {
+      "newline_count": 1035133,
+      "sha256": "9481adba20069ce371c6db03f600112576538003f69059f2bddb7968c866d158"
+    },
+    "train2.txt": {
+      "newline_count": 4867,
+      "sha256": "4c4cf6e75928ae581840e7b749dc65a67150a021a8c4d8e9a3f5897c66dcef02"
+    },
+    "valid.txt": {
+      "newline_count": 608,
+      "sha256": "7b87c1684c105dcbbb25cb90755e9c08cb03d300e3e76193792f974a1c3d6512"
+    }
+  },
+  "data/lnctardppi_inductive_head_seed42": {
+    "entity_types.txt": {
+      "newline_count": 16844,
+      "sha256": "3899033994c0bc45700be52eb36a44102b1358b6bc355f267c6d2c284f42969f"
+    },
+    "test.txt": {
+      "newline_count": 1630,
+      "sha256": "192d8f680ff0e275ccb9d1a10f5b1091a5c4927582c80e1bb22a2ddf8bb4ccd0"
+    },
+    "train1.txt": {
+      "newline_count": 1035133,
+      "sha256": "9481adba20069ce371c6db03f600112576538003f69059f2bddb7968c866d158"
+    },
+    "train2.txt": {
+      "newline_count": 3819,
+      "sha256": "939f69446f2dd2d6a21c7ae9ce42efe526b325e38075aac5f2aa7560f38d397e"
+    },
+    "valid.txt": {
+      "newline_count": 635,
+      "sha256": "636ae042f2abbf86d186d334f48cbbf55094f9fdc054d3926d5d695e0f64496e"
+    }
+  }
+}

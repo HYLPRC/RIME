@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+runs/
+*.pt
+*.pth
+data/*
+!data/README.md
+!data/manifests/
+!data/manifests/*.json
+build/
+dist/
