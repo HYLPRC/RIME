@@ -343,45 +343,40 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
 
         # pred: [batch_size, 2, num_entity]
         # target: [batch_size, 2]
-        # 第 0 个方向是 tail prediction，第 1 个方向是 head prediction
+        # index 0 is tail prediction, index 1 is head prediction
         pos_pred = pred.gather(-1, target.unsqueeze(-1))
 
         if self.filtered_ranking:
             ranking = torch.sum((pos_pred <= pred) & mask, dim=-1) + 1
         else:
-            ranking = torch.sum(pos_pred <= pred, dim=-1) + 1
+            unfiltered_mask = torch.ones_like(mask, dtype=torch.bool)
+            unfiltered_mask.scatter_(-1, target.unsqueeze(-1), False)
+            ranking = torch.sum((pos_pred <= pred) & unfiltered_mask, dim=-1) + 1
 
-        # =========================
-        # AUROC / AUPR 仍然沿用原来的正负采样方式
-        # =========================
-        prob = mask.long().float()
+        need_binary = any(m in {"auroc", "ap", "aupr", "auprc"} for m in self.metric)
+        if need_binary:
+            prob = mask.long().float()
 
-        neg_t = functional.multinomial(prob[:, 0, :], 1, replacement=True)
-        neg_h = functional.multinomial(prob[:, 1, :], 1, replacement=True)
+            neg_t = functional.multinomial(prob[:, 0, :], 1, replacement=True)
+            neg_h = functional.multinomial(prob[:, 1, :], 1, replacement=True)
 
-        mask_neg = torch.cat((neg_t, neg_h), -1)
-        neg_pred = pred.gather(-1, mask_neg.unsqueeze(-1))
+            mask_neg = torch.cat((neg_t, neg_h), -1)
+            neg_pred = pred.gather(-1, mask_neg.unsqueeze(-1))
 
-        binary_pred = torch.stack((pos_pred.flatten(), neg_pred.flatten()), 1)
-        binary_target = torch.zeros_like(binary_pred)
-        binary_target[:, 0] = 1
+            binary_pred = torch.stack((pos_pred.flatten(), neg_pred.flatten()), 1)
+            binary_target = torch.zeros_like(binary_pred)
+            binary_target[:, 0] = 1
 
-        binary_pred = binary_pred.flatten()
-        binary_target = binary_target.flatten()
+            binary_pred = binary_pred.flatten()
+            binary_target = binary_target.flatten()
 
         metric = {}
 
-        # =========================
-        # 给 top-k 类指标准备数据
-        # =========================
-        # 把不参与评价的位置设为极小值，避免进入 top-k
-        filtered_pred = pred.clone()
-        filtered_pred[~mask] = -float("inf")
-
-        # 真实目标位置必须放回去，否则 remove_pos=True 时正样本可能被 mask 掉
-        filtered_pred.scatter_(-1, target.unsqueeze(-1), pos_pred)
-
-        num_candidate = mask.sum(dim=-1) + 1
+        need_topk = any(m.startswith(("precision@", "recall@")) for m in self.metric)
+        if need_topk:
+            filtered_pred = pred.clone()
+            filtered_pred[~mask] = -float("inf")
+            filtered_pred.scatter_(-1, target.unsqueeze(-1), pos_pred)
 
         def get_topk_hit(k):
             k = min(k, filtered_pred.shape[-1])
@@ -394,14 +389,10 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
             return (hit / k).mean()
 
         def get_recall_at_k(k):
-            # 每个 query 只有一个真实目标，所以 Recall@K 等价于 hit@K
             hit = get_topk_hit(k)
             return hit.mean()
 
         def get_ndcg_at_k(k):
-            hit = get_topk_hit(k)
-            # 单正样本情况下，DCG = 1 / log2(rank + 1)
-            # 如果 rank > k，则 NDCG = 0
             rank = ranking.float()
             ndcg = torch.where(
                 rank <= k,
@@ -570,7 +561,7 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
         ####################### 
         pattern = torch.stack([any, pos_t_index, pos_r_index], dim=-1)
         pattern = pattern[batch_size // 2:]
-        pos_t_type = node_type[pattern[:, 2]]
+        pos_t_type = node_type[pattern[:, 1]]
         
         edge_index, num_h_truth = fact_graph.match(pattern)
         h_truth_index = fact_graph.edge_list[edge_index, 0]
@@ -684,6 +675,8 @@ class KnowledgeGraphCompletionBiomedInductive(KnowledgeGraphCompletionBiomed, co
             match_graph = getattr(self, "full_valid_graph")
         elif self.split == "test":
             match_graph = getattr(self, "full_test_graph")
+        else:
+            raise ValueError(f"Unsupported evaluation split: {self.split}")
         graph = getattr(self, "%s_graph" % self.split)
         pos_h_index, pos_t_index, pos_r_index = batch.t()
         any = -torch.ones_like(pos_h_index)
@@ -719,7 +712,12 @@ class KnowledgeGraphCompletionBiomedInductive(KnowledgeGraphCompletionBiomed, co
         mask, target = target
 
         pos_pred = pred.gather(-1, target.unsqueeze(-1))
-        ranking = torch.sum((pos_pred <= pred) & mask, dim=-1) + 1
+        if self.filtered_ranking:
+            ranking = torch.sum((pos_pred <= pred) & mask, dim=-1) + 1
+        else:
+            unfiltered_mask = torch.ones_like(mask, dtype=torch.bool)
+            unfiltered_mask.scatter_(-1, target.unsqueeze(-1), False)
+            ranking = torch.sum((pos_pred <= pred) & unfiltered_mask, dim=-1) + 1
 
         metric = {}
         for _metric in self.metric:
@@ -846,7 +844,7 @@ class KnowledgeGraphCompletionBiomedInductive(KnowledgeGraphCompletionBiomed, co
         ####################### 
         pattern = torch.stack([any, pos_t_index, pos_r_index], dim=-1)
         pattern = pattern[batch_size // 2:]
-        pos_t_type = node_type[pattern[:, 2]]
+        pos_t_type = node_type[pattern[:, 1]]
         
         edge_index, num_h_truth = fact_graph.match(pattern)
         h_truth_index = fact_graph.edge_list[edge_index, 0]

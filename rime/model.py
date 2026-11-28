@@ -147,7 +147,7 @@ class RIME(nn.Module, core.Configurable):
         index = t_index.unsqueeze(0).unsqueeze(-1).expand(-1, -1, feature.shape[-1])
         feature = feature.gather(0, index).squeeze(0)
 
-        query = self.query(r_index).unsqueeze(0)  # [1, input_dim]
+        query = self.query(r_index)  # [1, input_dim]
         feature = self.apply_feature_gate(feature.unsqueeze(0), query).squeeze(0)
 
         score = self.score_feature(feature)

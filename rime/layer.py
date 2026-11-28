@@ -80,11 +80,11 @@ class GeneralizedRelationalConv(layers.MessagePassingBase):
             relation_input = self.relation_linear(graph.query).view(batch_size, self.num_relation, self.input_dim)
 
             if input.ndim == 3:
-                # 原始 NBFNet 共享图模式: [num_node, batch, dim]
+                # Shared-graph batch mode: [num_node, batch, dim]
                 relation_input = relation_input.transpose(0, 1)   # [num_relation, batch, dim]
                 edge_input = relation_input[relation]             # [num_edge, batch, dim]
             else:
-                # A*Net / RepeatGraph / compact subgraph 模式: [num_node, dim]
+                # Packed / compact subgraph mode: [num_node, dim]
                 edge_input = relation_input[graph.edge2graph, relation]   # [num_edge, dim]
         else:
             if input.ndim == 3:
@@ -115,8 +115,9 @@ class GeneralizedRelationalConv(layers.MessagePassingBase):
         node_out = graph.edge_list[:, 1]
         node_out = torch.cat([node_out, torch.arange(graph.num_node, device=graph.device)])
         edge_weight = torch.cat([graph.edge_weight, torch.ones(graph.num_node, device=graph.device)])
-        edge_weight = edge_weight.unsqueeze(-1).unsqueeze(-1)
-        degree_out = graph.degree_out.unsqueeze(-1).unsqueeze(-1) + 1
+        extra_dims = (1,) * (message.ndim - 1)
+        edge_weight = edge_weight.view(-1, *extra_dims)
+        degree_out = graph.degree_out.view(-1, *extra_dims) + 1
 
         if self.aggregate_func == "sum":
             update = scatter_add(message * edge_weight, node_out, dim=0, dim_size=graph.num_node)
@@ -154,8 +155,7 @@ class GeneralizedRelationalConv(layers.MessagePassingBase):
         return update
 
     def message_and_aggregate(self, graph, input):
-        # 对 A*Net 的 RepeatGraph / compact subgraph，直接退回普通 message+aggregate
-        # 因为 generalized_rspmm 这里假设的是共享图批处理，不适合 packed graph 的 query-specific relation
+        # Fall back to standard message + aggregate for PackedGraph, grad tracking, or RotatE.
         if graph.requires_grad or self.message_func == "rotate" or isinstance(graph, td_data.PackedGraph):
             return super(GeneralizedRelationalConv, self).message_and_aggregate(graph, input)
 

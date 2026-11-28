@@ -43,7 +43,10 @@ def main():
         config["dataset"]["path"] = str(args.data)
     directory = Path(config["dataset"]["path"])
     loader = dataset.BiomedicalInductive if config["dataset"]["class"] == "BiomedicalInductive" else dataset.biomedical
-    missing = [directory / name for name in (*loader.files, "entity_types.txt")
+    required_files = loader.files
+    if loader is dataset.biomedical and not config["dataset"].get("include_factgraph", True):
+        required_files = required_files[1:]
+    missing = [directory / name for name in (*required_files, "entity_types.txt")
                if not (directory / name).is_file()]
     if missing:
         parser.error("Missing dataset files: " + ", ".join(map(str, missing)))
@@ -84,7 +87,7 @@ def main():
             json.dumps(validation_history, indent=2, allow_nan=False) + "\n"
         )
 
-    saved = torch.load(args.checkpoint, map_location=solver.device)
+    saved = torch.load(args.checkpoint, map_location=solver.device, weights_only=True)
     state = {key: value for key, value in saved["model"].items() if key not in GRAPH_BUFFERS}
     missing, unexpected = solver.model.load_state_dict(state, strict=False)
     if set(missing) - GRAPH_BUFFERS or unexpected:

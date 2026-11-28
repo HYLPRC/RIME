@@ -1,3 +1,4 @@
+import torch
 from torchdrug import core
 
 def build_solver(cfg, dataset):

@@ -259,7 +259,7 @@ The split is not pathway-cold-start: validation and test evaluate cold-start gen
 ## Suitability
 
 - BioPathNet: suitable for evaluating KEGG function prediction on genes whose KEGG labels are absent from training.
-- QueryAdaptive/QA: suitable if configured to use the generated train/valid/test files and the `{target_relation}` query relation.
+- RIME: suitable if configured to use the generated train/valid/test files and the `{target_relation}` query relation.
 - BIONIC and graph-based models: suitable for practical label-inductive evaluation because non-target auxiliary edges are retained in the training/message graph.
 
 ## Caveats
