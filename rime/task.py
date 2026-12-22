@@ -42,11 +42,7 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
                  full_batch_eval=False, 
                  neg_samp_strategy = None,
                  sans_rw_hops = "1000:2",
-                 remove_pos=True,  train2_in_factgraph=True,
-                 use_sparse_positive_weight=False,
-                 sparse_weight_lambda=0.5,
-                 sparse_weight_max=3.0,
-                 sparse_degree_threshold=None):
+                 remove_pos=True,  train2_in_factgraph=True):
         super(KnowledgeGraphCompletionBiomed, self).__init__(model=model, criterion=criterion, metric=metric, 
                                                              num_negative=num_negative, margin=margin,
                                                              adversarial_temperature=adversarial_temperature, 
@@ -58,10 +54,6 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
         self.neg_samp_strategy = neg_samp_strategy
         self.remove_pos = remove_pos
         self.train2_in_factgraph = train2_in_factgraph
-        self.use_sparse_positive_weight = use_sparse_positive_weight
-        self.sparse_weight_lambda = sparse_weight_lambda
-        self.sparse_weight_max = sparse_weight_max
-        self.sparse_degree_threshold = sparse_degree_threshold
         self.sans_rw = int(sans_rw_hops.split(":")[0])
         self.sans_hops = int(sans_rw_hops.split(":")[1])
         
@@ -116,12 +108,6 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
             self.register_buffer("degree_hr", degree_hr)
             self.register_buffer("degree_tr", degree_tr)
 
-        if self.use_sparse_positive_weight:
-            target_relation_degree = torch.zeros(self.num_relation, self.num_entity, dtype=torch.long)
-            for h, t, r in train_set:
-                target_relation_degree[r, t] += 1
-            self.register_buffer("target_relation_degree", target_relation_degree)
-
         if self.neg_samp_strategy == 'sans':
             # Create a fact mask for train, valid, and test nodes
             fact_mask = torch.zeros(len(dataset), dtype=torch.bool)
@@ -141,35 +127,18 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
 
         return train_set, valid_set, test_set
 
-    def _sparse_positive_stat(self, pos_t_index, pos_r_index):
-        if not self.use_sparse_positive_weight:
-            return None, None
-        degree = self.target_relation_degree[pos_r_index, pos_t_index].float()
-        sparse_weight = 1 + float(self.sparse_weight_lambda) / torch.sqrt(1 + degree)
-        sparse_weight = sparse_weight.clamp(max=float(self.sparse_weight_max))
-        if self.sparse_degree_threshold is not None:
-            sparse_weight = torch.where(
-                degree <= float(self.sparse_degree_threshold),
-                sparse_weight,
-                torch.ones_like(sparse_weight),
-            )
-        return degree, sparse_weight
-
     def forward(self, batch, all_loss=None, metric=None):
         all_loss = torch.tensor(0, dtype=torch.float32, device=self.device)
         metric = {}
 
         pred = self.predict(batch, all_loss, metric)
         pos_h_index, pos_t_index, pos_r_index = batch.t()
-        target_relation_degree, sparse_positive_weight = self._sparse_positive_stat(pos_t_index, pos_r_index)
 
         for criterion, weight in self.criterion.items():
             if criterion == "bce":
                 target = torch.zeros_like(pred)
                 target[:, 0] = 1
                 loss = F.binary_cross_entropy_with_logits(pred, target, reduction="none")
-                if sparse_positive_weight is not None:
-                    loss[:, 0] = loss[:, 0] * sparse_positive_weight.to(loss.device)
 
                 neg_weight = torch.ones_like(pred)
                 if self.adversarial_temperature > 0:
@@ -181,16 +150,12 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
             elif criterion == "ce":
                 target = torch.zeros(len(pred), dtype=torch.long, device=self.device)
                 loss = F.cross_entropy(pred, target, reduction="none")
-                if sparse_positive_weight is not None:
-                    loss = loss * sparse_positive_weight.to(loss.device)
             elif criterion == "ranking":
                 positive = pred[:, :1]
                 negative = pred[:, 1:]
                 target = torch.ones_like(negative)
                 loss = F.margin_ranking_loss(positive, negative, target, margin=self.margin, reduction="none")
                 loss = loss.mean(dim=-1)
-                if sparse_positive_weight is not None:
-                    loss = loss * sparse_positive_weight.to(loss.device)
             else:
                 raise ValueError("Unknown criterion `%s`" % criterion)
 
@@ -204,14 +169,6 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
             name = tasks._get_criterion_name(criterion)
             metric[name] = loss
             all_loss += loss * weight
-
-        if target_relation_degree is not None:
-            metric["sparse_positive_weight_mean"] = sparse_positive_weight.mean()
-            metric["sparse_positive_weight_max"] = sparse_positive_weight.max()
-            metric["target_relation_degree_mean"] = target_relation_degree.mean()
-            metric["fraction deg_r(t) <= 1"] = (target_relation_degree <= 1).float().mean()
-            metric["fraction deg_r(t) <= 5"] = (target_relation_degree <= 5).float().mean()
-            metric["fraction deg_r(t) <= 10"] = (target_relation_degree <= 10).float().mean()
 
         return all_loss, metric
         
