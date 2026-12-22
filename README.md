@@ -18,9 +18,10 @@ python -m pip install -e .
 ```
 
 ## Run RIME
-To check the CPU training and checkpoint evaluation paths on a synthetic graph, run `python scripts/smoke.py`.
 
-Execute the examples from the repository root. Retrieve the LncTarD benchmark split from the pinned BioPathNet revision. The copy command verifies the checksums. The data guide also describes direct file retrieval. The default device is CPU when `--gpu` is omitted.
+To run a quick CPU sanity check on a synthetic graph, run `python scripts/smoke.py`.
+
+Run the commands below from the repository root (omit `--gpu` to run on CPU). For example, to prepare the LncTarD split from BioPathNet and train RIME:
 
 ```bash
 git clone --depth 1 https://github.com/emyyue/BioPathNet.git ../BioPathNet
@@ -46,7 +47,7 @@ python -m rime.run --config configs/transductive/lnctard.yaml --gpu 0 --checkpoi
 | [reproduce/](reproduce/README.md) | Inductive split scripts and protocol |
 | [scripts/](scripts/) | Dataset retrieval and checksum verification, plus a CPU smoke test |
 
-The release configurations use the full RIME model. Some historical checkpoint snapshots used different module settings. See the [dataset split guide](reproduce/README.md) for held-out entity and separate support-graph protocols.
+See [reproduce/README.md](reproduce/README.md) for the inductive split protocols.
 
 ## Benchmark hyperparameters
 
@@ -67,4 +68,4 @@ The transductive and inductive configs train for 8 epochs. Adv. temp. is the neg
 
 ## Attribution and license
 
-The released model is RIME. Credit for the neural Bellman–Ford backbone and the biomedical graph pipeline belongs to NBFNet and BioPathNet, respectively. Cite both papers when using the corresponding implementation. The MIT copyright notice from those projects is retained. Dataset terms are set by each upstream provider. [NBFNet repository](https://github.com/DeepGraphLearning/NBFNet) · [BioPathNet repository](https://github.com/emyyue/BioPathNet) · [License](LICENSE)
+RIME builds on [NBFNet](https://github.com/DeepGraphLearning/NBFNet) and [BioPathNet](https://github.com/emyyue/BioPathNet), retaining their MIT license notices (see [LICENSE](LICENSE)). Please cite both papers when using the corresponding implementation. Dataset terms follow their respective upstream sources.

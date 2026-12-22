@@ -312,47 +312,7 @@ def make_split(spec: SplitSpec, seed: int, valid_ratio: float, test_ratio: float
     with (spec.output_dir / "inductive_split_stats.json").open("w") as handle:
         json.dump(stats, handle, indent=2, sort_keys=True)
         handle.write("\n")
-    (spec.output_dir / "inductive_split_report.md").write_text(make_report(stats))
     return stats
-
-
-def make_report(stats: dict[str, object]) -> str:
-    split = stats["new_split"]
-    return f"""# {stats["name"]} Inductive Split Report
-
-- Path: `{stats["output_dir"]}`
-- Input: `{stats["input_dir"]}`
-- Target relations: {", ".join(stats["target_relations"])}
-- Split unit: {stats["split_entity_label"]} (`{stats["split_side"]}`)
-- Seed: `{stats["seed"]}`
-- Validation ratio: `{stats["valid_ratio"]}`
-- Test ratio: `{stats["test_ratio"]}`
-
-## Definition
-
-This is a semi-inductive cold-start split. The background graph in `train1.txt` is preserved, and target triples from the original `train2.txt`, `valid.txt`, and `test.txt` are reassigned by held-out split entities. Validation and test split entities have no target-relation triples in `train2.txt`, but they may still appear in the auxiliary/background graph.
-
-## New Split
-
-- Train split entities: {split["train_split_entities"]}
-- Validation split entities: {split["valid_split_entities"]}
-- Test split entities: {split["test_split_entities"]}
-- Train target triples: {split["train_target_triples"]}
-- Validation target triples: {split["valid_target_triples"]}
-- Test target triples: {split["test_target_triples"]}
-- Train relation counts: `{split["train_relation_counts"]}`
-- Validation relation counts: `{split["valid_relation_counts"]}`
-- Test relation counts: `{split["test_relation_counts"]}`
-- Validation split entities with auxiliary edges: {split["valid_split_entities_with_auxiliary_edges"]}
-- Test split entities with auxiliary edges: {split["test_split_entities_with_auxiliary_edges"]}
-
-## Leakage Checks
-
-- Split entity sets are disjoint: {stats["leakage_checks"]["split_entity_sets_disjoint"]}
-- No validation/test split entity has target triples in training: {stats["leakage_checks"]["no_valid_test_split_entity_target_in_train"]}
-- No exact validation/test target triple appears in training: {stats["leakage_checks"]["no_exact_valid_test_target_triple_in_train"]}
-- Metadata files preserved: {stats["leakage_checks"]["metadata_files_preserved"]}
-"""
 
 
 def main() -> None:

@@ -134,13 +134,7 @@ class GeneralizedRelationalConv(layers.MessagePassingBase):
             features = torch.cat([mean.unsqueeze(-1), max.unsqueeze(-1), min.unsqueeze(-1), std.unsqueeze(-1)], dim=-1)
             features = features.flatten(-2)
             scale = degree_out.log()
-            # Query-local explanation subgraphs can contain only a few edges.
-            # In that setting scale.mean() collapses toward zero and changes the
-            # PNA operator for reasons unrelated to the retained evidence.  An
-            # evaluation may explicitly freeze this denominator to the value
-            # measured on the original fact graph.  Training and ordinary
-            # inference are unchanged because the attribute is absent by
-            # default.
+            # Optional frozen denominator for subgraph evaluation where scale.mean() can collapse.
             scale_mean = getattr(self, "pna_degree_scale_mean", None)
             if scale_mean is None:
                 scale_mean = scale.mean()

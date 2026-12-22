@@ -34,7 +34,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--gpu", type=int, help="Use one CUDA device. The default device is CPU.")
-    parser.add_argument("--checkpoint", type=Path, help="Evaluate a trusted full RIME checkpoint")
+    parser.add_argument("--checkpoint", type=Path, help="Path to checkpoint for evaluation")
     args = parser.parse_args()
 
     config = yaml.safe_load(args.config.read_text())
@@ -91,7 +91,7 @@ def main():
     state = {key: value for key, value in saved["model"].items() if key not in GRAPH_BUFFERS}
     missing, unexpected = solver.model.load_state_dict(state, strict=False)
     if set(missing) - GRAPH_BUFFERS or unexpected:
-        raise ValueError(f"Checkpoint is incompatible with full RIME. Missing {missing}; unexpected {unexpected}.")
+        raise ValueError(f"Incompatible checkpoint. Missing: {missing}; unexpected: {unexpected}")
     result = {"seed": args.seed, "best_epoch": saved.get("epoch", best_epoch),
               "valid": evaluate(solver, "valid"), "test": evaluate(solver, "test")}
     text = json.dumps(result, indent=2, allow_nan=False)

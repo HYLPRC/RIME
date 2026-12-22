@@ -125,8 +125,8 @@ def choose_target_relation(relation_stats: dict[str, dict[str, object]]) -> str:
             f"Relation-level statistics:\n{diagnostic}"
         )
     raise RuntimeError(
-        "Multiple plausible KEGG target relations found; refusing to guess silently: "
-        f"{candidates}\nRelation-level statistics:\n{diagnostic}"
+        f"Multiple candidate KEGG target relations found: {candidates}\n"
+        f"Relation-level statistics:\n{diagnostic}"
     )
 
 
@@ -183,93 +183,6 @@ def write_lines(path: Path, values: list[str]) -> None:
     with path.open("w") as handle:
         for value in values:
             handle.write(f"{value}\n")
-
-
-def format_int(value: int) -> str:
-    return f"{value:,}"
-
-
-def make_report(stats: dict[str, object], output_dir: Path, top_level: bool) -> str:
-    leakage = stats["leakage_checks"]
-    split = stats["new_split"]
-    original = stats["original"]
-    target_relation = stats["target_relation"]
-    path_text = str(output_dir)
-    title = "PC_KEGG_0602 Gene-Inductive Split Report" if top_level else "Inductive Split Report"
-
-    return f"""# {title}
-
-## Generated dataset
-
-- Path: `{path_text}`
-- Target relation: `{target_relation}`
-- Split seed: `{stats["seed"]}`
-- Validation ratio: `{stats["valid_ratio"]}`
-- Test ratio: `{stats["test_ratio"]}`
-
-## Original dataset statistics
-
-- Entities: {format_int(original["num_entities"])}
-- Relations: {format_int(original["num_relations"])}
-- Total triples: {format_int(original["total_triples"])}
-- KEGG target triples: {format_int(original["target_triples"])}
-- Auxiliary non-target triples: {format_int(original["auxiliary_triples"])}
-- Original split files: {", ".join(original["split_files"])}
-
-## Target relation identification
-
-`{target_relation}` was selected because its heads are typed as `genes`, its tails are typed as `KEGG`, and it is the only relation matching the KEGG gene-function annotation pattern. Relation-level diagnostics are stored in `inductive_split_stats.json`.
-
-## Inductive split definition
-
-This is a gene-cold-start split for KEGG gene function prediction. Genes/proteins with at least one `{target_relation}` annotation were randomly split into train, validation, and test gene sets. KEGG pathway/function terms were not split; they remain known label nodes and may be shared across train, validation, and test.
-
-The split is not pathway-cold-start: validation and test evaluate cold-start genes/proteins, not unseen KEGG pathway/function labels.
-
-## New split statistics
-
-- Train genes: {format_int(split["train_genes"])}
-- Validation genes: {format_int(split["valid_genes"])}
-- Test genes: {format_int(split["test_genes"])}
-- Train KEGG target triples: {format_int(split["train_target_triples"])}
-- Validation KEGG target triples: {format_int(split["valid_target_triples"])}
-- Test KEGG target triples: {format_int(split["test_target_triples"])}
-- Average KEGG labels per train gene: {split["avg_labels_per_train_gene"]:.4f}
-- Average KEGG labels per validation gene: {split["avg_labels_per_valid_gene"]:.4f}
-- Average KEGG labels per test gene: {split["avg_labels_per_test_gene"]:.4f}
-- Train KEGG terms: {format_int(split["train_kegg_terms"])}
-- Validation KEGG terms: {format_int(split["valid_kegg_terms"])}
-- Test KEGG terms: {format_int(split["test_kegg_terms"])}
-- Train/validation KEGG term overlap: {format_int(split["train_valid_kegg_term_overlap"])}
-- Train/test KEGG term overlap: {format_int(split["train_test_kegg_term_overlap"])}
-- Validation/test KEGG term overlap: {format_int(split["valid_test_kegg_term_overlap"])}
-- Validation genes with auxiliary training/message edges: {format_int(split["valid_genes_with_auxiliary_edges"])}
-- Validation genes without auxiliary training/message edges: {format_int(split["valid_genes_without_auxiliary_edges"])}
-- Test genes with auxiliary training/message edges: {format_int(split["test_genes_with_auxiliary_edges"])}
-- Test genes without auxiliary training/message edges: {format_int(split["test_genes_without_auxiliary_edges"])}
-
-## Leakage checks
-
-- Train/validation/test gene sets are disjoint: {leakage["gene_sets_disjoint"]}
-- No validation/test gene has target triples in training: {leakage["no_valid_test_gene_target_in_train"]}
-- No exact validation/test target triple appears in training: {leakage["no_valid_test_target_triple_in_train"]}
-- KEGG pathway/function nodes are shared labels, not split entities: {leakage["kegg_terms_not_split"]}
-- Entity and relation dictionary/config files preserved where present: {leakage["metadata_files_preserved"]}
-
-## Suitability
-
-- BioPathNet: suitable for evaluating KEGG function prediction on genes whose KEGG labels are absent from training.
-- RIME: suitable if configured to use the generated train/valid/test files and the `{target_relation}` query relation.
-- BIONIC and graph-based models: suitable for practical label-inductive evaluation because non-target auxiliary edges are retained in the training/message graph.
-
-## Caveats
-
-Validation/test genes are cold-start with respect to KEGG labels, but not necessarily isolated from the auxiliary graph. Some validation/test genes may still have PC/PPI/network edges in `train1.txt`; this is intentional for BIONIC and other representation-learning pipelines. Genes without auxiliary edges may be harder or impossible for purely graph-based encoders to represent unless node features or other side information are available.
-
-## Recommended next steps
-
-Run downstream loaders in dry-run or data-inspection mode first, confirm they consume `train1.txt`, `train2.txt`, `valid.txt`, and `test.txt` as expected, then launch model training separately.
-"""
 
 
 def main() -> None:
@@ -405,11 +318,6 @@ def main() -> None:
     with (output_dir / "inductive_split_stats.json").open("w") as handle:
         json.dump(stats, handle, indent=2, sort_keys=True)
         handle.write("\n")
-    (output_dir / "inductive_split_report.md").write_text(
-        make_report(stats, output_dir, top_level=False)
-    )
-    top_report = input_dir.parent / "PC_KEGG_0602_INDUCTIVE_GENE_SPLIT_REPORT.md"
-    top_report.write_text(make_report(stats, output_dir, top_level=True))
 
     print(f"Wrote inductive split to {output_dir}")
     print(f"Target relation: {target_relation}")

@@ -21,7 +21,6 @@ Triple = Tuple[str, str, str]
 
 DEFAULT_SOURCE = Path("data/KR4SL/data")
 DEFAULT_SCORE_FILE = Path("data/Human_SL.csv")
-DEFAULT_REPORT = Path("runs/kr4sl_split_report.md")
 
 
 @dataclass(frozen=True)
@@ -179,18 +178,6 @@ def split_train_graph(triples: Sequence[Triple]) -> Tuple[List[Triple], List[Tri
     train1 = [triple for triple in triples if triple[1] != "SL_GsG"]
     train2 = [triple for triple in triples if triple[1] == "SL_GsG"]
     return train1, train2
-
-
-def line_counts(source_dir: Path) -> Dict[str, int]:
-    counts: Dict[str, int] = {}
-    for path in sorted(source_dir.rglob("*")):
-        if path.is_file():
-            try:
-                with path.open() as handle:
-                    counts[str(path.relative_to(source_dir))] = sum(1 for _ in handle)
-            except UnicodeDecodeError:
-                counts[str(path.relative_to(source_dir))] = -1
-    return counts
 
 
 def dataset_stats(output_dir: Path, triples_by_file: Dict[str, List[Triple]]) -> Dict[str, object]:
@@ -373,138 +360,12 @@ def generate_dataset(
     return metadata
 
 
-def markdown_table(headers: Sequence[str], rows: Sequence[Sequence[object]]) -> str:
-    out = ["| " + " | ".join(headers) + " |", "| " + " | ".join(["---"] * len(headers)) + " |"]
-    for row in rows:
-        out.append("| " + " | ".join(str(x) for x in row) + " |")
-    return "\n".join(out)
-
-
-def write_report(report_path: Path, source_dir: Path, outputs: Sequence[Dict[str, object]], commands: Sequence[str]) -> None:
-    found = line_counts(source_dir)
-    rows = [(name, count if count >= 0 else "binary/unreadable") for name, count in found.items()]
-
-    stats_rows = []
-    leakage_rows = []
-    for metadata in outputs:
-        stats = metadata["stats"]
-        stats_rows.append(
-            [
-                metadata["threshold"],
-                stats["output_dir"],
-                stats["num_entities"],
-                stats["num_relations"],
-                stats["num_train_triples"],
-                stats["num_valid_triples"],
-                stats["num_test_triples"],
-                stats["unique_train_entities"],
-                stats["unique_valid_entities"],
-                stats["unique_test_entities"],
-                stats["unseen_valid_entities_vs_train"],
-                stats["unseen_test_entities_vs_train"],
-            ]
-        )
-        leakage_rows.append(
-            [
-                metadata["threshold"],
-                stats["valid_target_pairs_in_train_message_graph"],
-                stats["test_target_pairs_in_train_message_graph"],
-                stats["test_target_pairs_in_test_graph"],
-                stats["ind_valid_target_pairs_in_test_graph"],
-                stats["unseen_test_entities_vs_test_graph"],
-            ]
-        )
-
-    verification_rows = []
-    for metadata in outputs:
-        verification = metadata["verification"]
-        verification_rows.append(
-            [
-                metadata["threshold"],
-                verification["num_samples"],
-                verification["train_entity_vocab_size"],
-                verification["test_entity_vocab_size"],
-                verification["relation_vocab_check"],
-                verification["entity_type_check"],
-            ]
-        )
-
-    command_block = "\n".join(commands)
-    content = f"""# Generate KR4SL Inductive Datasets
-
-## Files found in KR4SL data
-
-{markdown_table(["relative path", "lines"], rows)}
-
-## Files used for split generation
-
-The generator uses the official KR4SL inductive folders:
-
-- `inductive/SL/train.txt`: training message graph. Non-`SL_GsG` triples are written to BioPathNet `train1.txt`; `SL_GsG` triples are written to `train2.txt`.
-- `inductive/SL/valid.txt`: BioPathNet `valid.txt`.
-- `inductive/SL/test.txt`: preserved as `transductive_test.txt` for reference because KR4SL ships it, but it is not part of the default BioPathNet inductive loader.
-- `inductive/SL_ind/train.txt`: BioPathNet `test_graph.txt`, the inductive inference support graph.
-- `inductive/SL_ind/valid.txt`: preserved as `ind_valid.txt` for the official KR4SL inductive validation split.
-- `inductive/SL_ind/test.txt`: BioPathNet `test.txt`.
-- `inductive/SL/entities.txt` and `inductive/SL_ind/entities.txt`: source entity names and types for `entity_types.txt`, `entity_names.txt`, and `entities.dict`.
-- `inductive/SL/relations.txt`: inspected for source relation definitions. The generated BioPathNet files use relation strings directly and also include `relations.dict`.
-- `{outputs[0]["score_file"]}`: SynLethDB scores used only when threshold > 0.
-
-## Output folders
-
-{chr(10).join("- `" + str(item["output_dir"]) + "`" for item in outputs)}
-
-## Thresholding
-
-Threshold `0.0` disables score filtering and keeps all KR4SL triples in the selected source split files.
-
-Threshold `0.3` filters only `SL_GsG` pairs that are found in the SynLethDB score file with maximum undirected `r.statistic_score < 0.3`. Non-SL KG context edges are kept. SL pairs absent from the score file are kept because there is no score-supported reason to remove them.
-
-## Dataset statistics
-
-{markdown_table(["threshold", "output folder", "entities", "relations", "train triples", "valid triples", "test triples", "unique train entities", "unique valid entities", "unique test entities", "unseen valid vs train", "unseen test vs train"], stats_rows)}
-
-Additional files:
-
-{markdown_table(["threshold", "test_graph triples", "ind_valid triples", "train1 triples", "train2 triples"], [[m["threshold"], m["stats"]["num_test_graph_triples"], m["stats"]["num_ind_valid_triples"], m["stats"]["num_train1_triples"], m["stats"]["num_train2_triples"]] for m in outputs])}
-
-## Protocol
-
-This is best described as the official KR4SL inductive protocol encoded for BioPathNet, not a newly generated strict inductive split. In BioPathNet terms it is semi-inductive: `valid.txt` uses entities from the KR4SL `SL` training graph, while `test.txt` uses entities from the separate KR4SL `SL_ind` graph. All test target entities are present in `test_graph.txt` so the inductive loader can build a test-time graph vocabulary.
-
-The generated files do not pre-materialize inverse relations. That matches the existing BioPathNet biomedical text format, where relation strings are loaded directly and inverse/message handling is model-side rather than encoded in the dataset files.
-
-## Leakage checks
-
-{markdown_table(["threshold", "valid target pairs in train graph", "test target pairs in train graph", "test target pairs in test_graph", "ind_valid pairs in test_graph", "test entities unseen vs test_graph"], leakage_rows)}
-
-`test_graph.txt` is a support graph because `BiomedicalInductive` requires one. It contains the threshold-filtered official `inductive/SL_ind/train.txt` graph: KG context plus KR4SL inductive training/support `SL_GsG` edges. It does not include `valid.txt`, `ind_valid.txt`, or `test.txt` target edges. The pair-overlap checks above are undirected for `SL_GsG`.
-
-## Lightweight verification
-
-The script validates the files expected by `rime.dataset.BiomedicalInductive`: `train1.txt`, `train2.txt`, `valid.txt`, `test_graph.txt`, `test.txt`, and `entity_types.txt`. It checks three-column TSV parsing, shared train/test relation vocabulary, and entity type coverage for train and test graph vocabularies.
-
-{markdown_table(["threshold", "samples by loader file", "train vocab entities", "test vocab entities", "test relations in train vocab", "entity types cover loader entities"], verification_rows)}
-
-## Exact commands
-
-Run from `the repository root`:
-
-```bash
-{command_block}
-```
-"""
-    report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(content)
-
-
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-dir", type=Path, default=DEFAULT_SOURCE)
     parser.add_argument("--score-file", type=Path, default=DEFAULT_SCORE_FILE)
     parser.add_argument("--threshold", type=float, action="append", required=True)
     parser.add_argument("--output-dir", type=Path, action="append", required=True)
-    parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
     parser.add_argument("--overwrite", action="store_true")
     return parser.parse_args(argv)
 
@@ -518,14 +379,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     for threshold, output_dir in zip(args.threshold, args.output_dir):
         outputs.append(generate_dataset(args.source_dir, args.score_file, output_dir, threshold, args.overwrite))
 
-    commands = [
-        "python reproduce/generate_kr4sl_inductive_datasets.py \\",
-        "  --threshold 0.0 --output-dir data/KR4SL_inductive_thr0_0 \\",
-        "  --threshold 0.3 --output-dir data/KR4SL_inductive_thr0_3_train_valid \\",
-        "  --overwrite",
-    ]
-    write_report(args.report, args.source_dir, outputs, commands)
-    print(json.dumps({"generated": [item["output_dir"] for item in outputs], "report": str(args.report)}, indent=2))
+    print(json.dumps({"generated": [item["output_dir"] for item in outputs]}, indent=2))
     return 0
 
 
