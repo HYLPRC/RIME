@@ -2,7 +2,7 @@
 
 RIME is a path-based framework for link prediction in biomedical knowledge graphs. It extends the neural Bellman–Ford backbone from NBFNet and the biomedical training and evaluation pipeline from BioPathNet. [NBFNet paper](https://arxiv.org/abs/2106.06935) · [BioPathNet paper](https://doi.org/10.1038/s41551-025-01598-z)
 
-![Overview of the RIME framework](assets/rime_framework.png)
+![Overview of the RIME framework](RIME_Fig_v9.pdf)
 
 ## Installation
 
