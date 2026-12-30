@@ -205,17 +205,27 @@ def make_split(spec: SplitSpec, seed: int, valid_ratio: float, test_ratio: float
 
     target_source_files = [spec.input_dir / name for name in ("train2.txt", "valid.txt", "test.txt")]
     target_relations = set(spec.target_relations)
+    # Normalise upstream BioPathNet space-separated 'off-label use' to 'off-label_use'
+    rel_aliases = {"off-label use": "off-label_use"} if "off-label_use" in target_relations else {}
     all_target: list[Triple] = []
-    non_target_from_target_files: list[Triple] = []
     original_counts = {}
     for path in target_source_files:
         triples = read_triples(path)
         original_counts[path.name] = {"lines": len(triples), "relations": relation_counts(triples)}
-        for triple in triples:
-            if triple[1] in target_relations:
-                all_target.append(triple)
+        for h, r, t in triples:
+            r_norm = rel_aliases.get(r, r)
+            if r_norm in target_relations:
+                all_target.append((h, r_norm, t))
             else:
-                non_target_from_target_files.append(triple)
+                raise ValueError(
+                    f"Unexpected non-target relation {r!r} in {path}; expected one of {sorted(target_relations)}"
+                )
+
+    # Verify background graph contains zero target relations
+    bg_triples = read_triples(train1_src)
+    leaked_bg = {r for _, r, _ in bg_triples if rel_aliases.get(r, r) in target_relations}
+    if leaked_bg:
+        raise ValueError(f"Target relation(s) {sorted(leaked_bg)} found in background {train1_src}")
 
     split_entities_all = {split_key(triple, spec.split_side) for triple in all_target}
     train_entities, valid_entities, test_entities = split_entities(
@@ -235,11 +245,6 @@ def make_split(spec: SplitSpec, seed: int, valid_ratio: float, test_ratio: float
             test_target.append(triple)
         else:
             raise AssertionError(f"Unassigned split entity: {key}")
-
-    if non_target_from_target_files:
-        with (spec.output_dir / "train1.txt").open("a") as handle:
-            for h, r, t in non_target_from_target_files:
-                handle.write(f"{h}\t{r}\t{t}\n")
 
     write_triples(spec.output_dir / "train2.txt", train_target)
     write_triples(spec.output_dir / "valid.txt", valid_target)

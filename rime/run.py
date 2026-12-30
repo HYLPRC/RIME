@@ -17,7 +17,8 @@ from .util import build_solver
 
 
 GRAPH_BUFFERS = {
-    "graph", "fact_graph", "fact_graph_supervision", "train_graph", "valid_graph",
+    "graph", "valid_filter_graph", "symmetric_relation_mask",
+    "fact_graph", "fact_graph_supervision", "train_graph", "valid_graph",
     "test_graph", "full_valid_graph", "full_test_graph",
 }
 

@@ -159,7 +159,9 @@ class RIME(nn.Module, core.Configurable):
                 graph_.edge_grad = edge_grad
 
         distances, back_edges = self.beam_search_distance(step_graphs, h_index, t_index, self.num_beam)
-        paths, weights = self.topk_average_length(distances, back_edges, t_index, self.path_topk)
+        paths, weights = self.topk_average_length(
+            distances, back_edges, t_index, self.path_topk, h_index=h_index, graphs=step_graphs
+        )
 
         return paths, weights
 
@@ -173,6 +175,14 @@ class RIME(nn.Module, core.Configurable):
         back_edges = []
         for graph in graphs:
             graph = graph.edge_mask(graph.edge_list[:, 0] != t_index)
+            if graph.num_edge == 0:
+                distance = torch.full((num_node, num_beam), float("-inf"), device=self.device)
+                back_edge = torch.full((num_node, num_beam, 4), -1, dtype=torch.long, device=self.device)
+                distances.append(distance)
+                back_edges.append(back_edge)
+                input = distance
+                continue
+
             node_in, node_out = graph.edge_list.t()[:2]
 
             message = input[node_in] + graph.edge_grad.unsqueeze(-1)
@@ -199,17 +209,20 @@ class RIME(nn.Module, core.Configurable):
             msg2out = msg2out[~is_duplicate]
             size = scatter_add(torch.ones_like(msg2out), msg2out, dim_size=len(node_out_set))
 
+            distance = torch.full((num_node, num_beam), float("-inf"), device=self.device)
+            back_edge = torch.full((num_node, num_beam, 4), -1, dtype=torch.long, device=self.device)
+
             if not torch.isinf(message).all():
-                distance, rel_index = functional.variadic_topk(message, size, k=num_beam)
+                distance_out, rel_index = functional.variadic_topk(message, size, k=num_beam)
                 abs_index = rel_index + (size.cumsum(0) - size).unsqueeze(-1)
-                back_edge = msg_source[abs_index]
-                distance = distance.view(len(node_out_set), num_beam)
-                back_edge = back_edge.view(len(node_out_set), num_beam, 4)
-                distance = scatter_add(distance, node_out_set, dim=0, dim_size=num_node)
-                back_edge = scatter_add(back_edge, node_out_set, dim=0, dim_size=num_node)
-            else:
-                distance = torch.full((num_node, num_beam), float("-inf"), device=self.device)
-                back_edge = torch.zeros(num_node, num_beam, 4, dtype=torch.long, device=self.device)
+                back_edge_out = msg_source[abs_index]
+                distance_out = distance_out.view(len(node_out_set), num_beam)
+                back_edge_out = back_edge_out.view(len(node_out_set), num_beam, 4)
+                invalid = ~torch.isfinite(distance_out)
+                if invalid.any():
+                    back_edge_out = torch.where(invalid.unsqueeze(-1), torch.full_like(back_edge_out, -1), back_edge_out)
+                distance[node_out_set] = distance_out
+                back_edge[node_out_set] = back_edge_out
 
             distances.append(distance)
             back_edges.append(back_edge)
@@ -217,24 +230,57 @@ class RIME(nn.Module, core.Configurable):
 
         return distances, back_edges
 
-    def topk_average_length(self, distances, back_edges, t_index, k=10):
+    def topk_average_length(self, distances, back_edges, t_index, k=10, h_index=None, graphs=None):
         paths = []
         average_lengths = []
+        target_node = int(t_index.item()) if isinstance(t_index, torch.Tensor) else int(t_index)
+        source_node = (
+            (int(h_index.item()) if isinstance(h_index, torch.Tensor) else int(h_index))
+            if h_index is not None else None
+        )
+        edge_sets = None
+        if graphs is not None:
+            edge_sets = [set(map(tuple, g.edge_list.tolist())) for g in graphs]
 
         for i in range(len(distances)):
-            distance, order = distances[i][t_index].flatten(0, -1).sort(descending=True)
-            back_edge = back_edges[i][t_index].flatten(0, -2)[order]
-            for d, (h, t, r, prev_rank) in zip(distance[:k].tolist(), back_edge[:k].tolist()):
-                if d == float("-inf"):
-                    break
+            distance, order = distances[i][target_node].flatten(0, -1).sort(descending=True)
+            back_edge = back_edges[i][target_node].flatten(0, -2)[order]
+            for d, (h, t, r, prev_rank) in zip(distance.tolist(), back_edge.tolist()):
+                if d == float("-inf") or d != d:
+                    continue
+                if h < 0 or t != target_node or r < 0 or prev_rank < 0:
+                    continue
+                if edge_sets is not None and (h, t, r) not in edge_sets[i]:
+                    continue
                 path = [(h, t, r)]
+                valid = True
+                curr_h, curr_rank = h, prev_rank
                 for j in range(i - 1, -1, -1):
-                    h, t, r, prev_rank = back_edges[j][h, prev_rank].tolist()
-                    path.append((h, t, r))
-                paths.append(path[::-1])
-                average_lengths.append(d / len(path))
+                    if curr_h < 0 or curr_rank < 0 or curr_rank >= back_edges[j].shape[1]:
+                        valid = False
+                        break
+                    prev_d = float(distances[j][curr_h, curr_rank].item())
+                    if prev_d == float("-inf") or prev_d != prev_d:
+                        valid = False
+                        break
+                    ph, pt, pr, next_rank = back_edges[j][curr_h, curr_rank].tolist()
+                    if ph < 0 or pt != curr_h or pr < 0 or next_rank < 0:
+                        valid = False
+                        break
+                    if edge_sets is not None and (ph, pt, pr) not in edge_sets[j]:
+                        valid = False
+                        break
+                    path.append((ph, pt, pr))
+                    curr_h, curr_rank = ph, next_rank
+                if not valid:
+                    continue
+                forward_path = path[::-1]
+                if source_node is not None and forward_path[0][0] != source_node:
+                    continue
+                paths.append(forward_path)
+                average_lengths.append(d / len(forward_path))
 
         if paths:
             average_lengths, paths = zip(*sorted(zip(average_lengths, paths), reverse=True)[:k])
 
-        return paths, average_lengths
+        return list(paths), list(average_lengths)

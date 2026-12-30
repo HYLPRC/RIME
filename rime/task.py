@@ -42,7 +42,8 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
                  full_batch_eval=False, 
                  neg_samp_strategy = None,
                  sans_rw_hops = "1000:2",
-                 remove_pos=True,  train2_in_factgraph=True):
+                 remove_pos=True, train2_in_factgraph=True,
+                 symmetric_relations=None):
         super(KnowledgeGraphCompletionBiomed, self).__init__(model=model, criterion=criterion, metric=metric, 
                                                              num_negative=num_negative, margin=margin,
                                                              adversarial_temperature=adversarial_temperature, 
@@ -56,6 +57,25 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
         self.train2_in_factgraph = train2_in_factgraph
         self.sans_rw = int(sans_rw_hops.split(":")[0])
         self.sans_hops = int(sans_rw_hops.split(":")[1])
+        self.symmetric_relations = list(symmetric_relations) if symmetric_relations is not None else []
+        self._neg_flip_count = 0
+        self._neg_skip_count = 0
+        self._last_valid_row_mask = None
+
+    def _register_symmetric_relation_mask(self, dataset):
+        sym_mask = torch.zeros(self.num_relation, dtype=torch.bool)
+        inv_rel_vocab = getattr(dataset, "inv_relation_vocab", None) or {}
+        for rel in self.symmetric_relations:
+            if isinstance(rel, int):
+                if 0 <= rel < self.num_relation:
+                    sym_mask[rel] = True
+                else:
+                    raise ValueError(f"Symmetric relation id out of range: {rel}")
+            elif rel in inv_rel_vocab:
+                sym_mask[inv_rel_vocab[rel]] = True
+            else:
+                raise ValueError(f"Unknown symmetric relation name: {rel}")
+        self.register_buffer("symmetric_relation_mask", sym_mask)
         
     def preprocess(self, train_set, valid_set, test_set):
         if self.neg_samp_strategy not in ['sans', 'degree', 'inv_degree', None]:
@@ -71,6 +91,11 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
         self.num_entity = dataset.num_entity
         self.num_relation = dataset.num_relation
         self.register_buffer("graph", dataset.graph)
+        # Validation filtering must exclude test edges (train1 + train2 + valid only)
+        valid_filter_mask = torch.ones(len(dataset), dtype=torch.bool)
+        valid_filter_mask[test_set.indices] = 0
+        self.register_buffer("valid_filter_graph", dataset.graph.edge_mask(valid_filter_mask))
+        self._register_symmetric_relation_mask(dataset)
         fact_mask = torch.ones(len(dataset), dtype=torch.bool)
         fact_mask[valid_set.indices] = 0
         fact_mask[test_set.indices] = 0
@@ -133,6 +158,13 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
 
         pred = self.predict(batch, all_loss, metric)
         pos_h_index, pos_t_index, pos_r_index = batch.t()
+        if self._last_valid_row_mask is not None:
+            valid_rows = self._last_valid_row_mask
+            if not valid_rows.any():
+                return all_loss, metric
+            pos_h_index = pos_h_index[valid_rows]
+            pos_t_index = pos_t_index[valid_rows]
+            pos_r_index = pos_r_index[valid_rows]
 
         for criterion, weight in self.criterion.items():
             if criterion == "bce":
@@ -262,32 +294,96 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
         return degree_in_type
         
         
+    def _build_candidate_mask(
+        self,
+        match_graph,
+        pos_h_index,
+        pos_t_index,
+        pos_r_index,
+        corrupt_tail=True,
+        remove_pos=True,
+        heterogeneous=False,
+        node_type=None,
+        num_entity=None,
+    ):
+        batch_size = len(pos_h_index)
+        num_ent = self.num_entity if num_entity is None else num_entity
+        mask = torch.ones(batch_size, num_ent, dtype=torch.bool, device=self.device)
+        if batch_size == 0:
+            return mask
+
+        if heterogeneous:
+            ref_type = node_type[pos_t_index] if corrupt_tail else node_type[pos_h_index]
+            mask[node_type.unsqueeze(0) != ref_type.unsqueeze(-1)] = 0
+
+        if remove_pos:
+            any_idx = -torch.ones_like(pos_h_index)
+            if corrupt_tail:
+                pattern = torch.stack([pos_h_index, any_idx, pos_r_index], dim=-1)
+                edge_index, num_truth = match_graph.match(pattern)
+                truth_index = match_graph.edge_list[edge_index, 1]
+            else:
+                pattern = torch.stack([any_idx, pos_t_index, pos_r_index], dim=-1)
+                edge_index, num_truth = match_graph.match(pattern)
+                truth_index = match_graph.edge_list[edge_index, 0]
+            pos_index = torch.repeat_interleave(num_truth)
+            mask[pos_index, truth_index] = 0
+
+            # Symmetric unordered relations: also mask reverse known pairs and self-pairing
+            if hasattr(self, "symmetric_relation_mask") and self.symmetric_relation_mask.any():
+                sym_rows = torch.where(self.symmetric_relation_mask[pos_r_index])[0]
+                if len(sym_rows) > 0:
+                    sym_any = -torch.ones_like(sym_rows)
+                    sym_r = pos_r_index[sym_rows]
+                    if corrupt_tail:
+                        sym_anchor = pos_h_index[sym_rows]
+                        rev_pattern = torch.stack([sym_any, sym_anchor, sym_r], dim=-1)
+                        rev_edge_index, num_rev = match_graph.match(rev_pattern)
+                        rev_truth = match_graph.edge_list[rev_edge_index, 0]
+                    else:
+                        sym_anchor = pos_t_index[sym_rows]
+                        rev_pattern = torch.stack([sym_anchor, sym_any, sym_r], dim=-1)
+                        rev_edge_index, num_rev = match_graph.match(rev_pattern)
+                        rev_truth = match_graph.edge_list[rev_edge_index, 1]
+                    rev_rows = sym_rows[torch.repeat_interleave(num_rev)]
+                    mask[rev_rows, rev_truth] = 0
+                    mask[sym_rows, sym_anchor] = 0
+
+        return mask
+
     def target(self, batch):
-        # test target
-        batch_size = len(batch)
+        # Use train1+train2+valid graph during validation; full graph only during test
+        split = getattr(self, "split", "test")
+        if split == "valid" and hasattr(self, "valid_filter_graph"):
+            match_graph = self.valid_filter_graph
+        else:
+            match_graph = self.graph
+
         pos_h_index, pos_t_index, pos_r_index = batch.t()
-        any = -torch.ones_like(pos_h_index)
         node_type = self.fact_graph.node_type
 
-        pattern = torch.stack([pos_h_index, any, pos_r_index], dim=-1)
-        edge_index, num_t_truth = self.graph.match(pattern)
-        t_truth_index = self.graph.edge_list[edge_index, 1]
-        pos_index = torch.repeat_interleave(num_t_truth)
-        t_mask = torch.ones(batch_size, self.num_entity, dtype=torch.bool, device=self.device)
-        if self.remove_pos:
-            t_mask[pos_index, t_truth_index] = 0
-        if self.heterogeneous_evaluation:
-            t_mask[node_type.unsqueeze(0) != node_type[pos_t_index].unsqueeze(-1)] = 0
-
-        pattern = torch.stack([any, pos_t_index, pos_r_index], dim=-1)
-        edge_index, num_h_truth = self.graph.match(pattern)
-        h_truth_index = self.graph.edge_list[edge_index, 0]
-        pos_index = torch.repeat_interleave(num_h_truth)
-        h_mask = torch.ones(batch_size, self.num_entity, dtype=torch.bool, device=self.device)
-        if self.remove_pos:
-            h_mask[pos_index, h_truth_index] = 0
-        if self.heterogeneous_evaluation:
-            h_mask[node_type.unsqueeze(0) != node_type[pos_h_index].unsqueeze(-1)] = 0
+        t_mask = self._build_candidate_mask(
+            match_graph,
+            pos_h_index,
+            pos_t_index,
+            pos_r_index,
+            corrupt_tail=True,
+            remove_pos=self.remove_pos,
+            heterogeneous=self.heterogeneous_evaluation,
+            node_type=node_type,
+            num_entity=self.num_entity,
+        )
+        h_mask = self._build_candidate_mask(
+            match_graph,
+            pos_h_index,
+            pos_t_index,
+            pos_r_index,
+            corrupt_tail=False,
+            remove_pos=self.remove_pos,
+            heterogeneous=self.heterogeneous_evaluation,
+            node_type=node_type,
+            num_entity=self.num_entity,
+        )
 
         mask = torch.stack([t_mask, h_mask], dim=1)
         target = torch.stack([pos_t_index, pos_h_index], dim=1)
@@ -438,123 +534,178 @@ class KnowledgeGraphCompletionBiomed(tasks.KnowledgeGraphCompletion, core.Config
             pred = pred.cpu()
         else:
             # train
-            if self.strict_negative:
-                neg_index = self._strict_negative(pos_h_index, pos_t_index, pos_r_index)
-            else:
-                neg_index = torch.randint(self.num_entity, (batch_size, self.num_negative), device=self.device)
-            h_index = pos_h_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
-            t_index = pos_t_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
-            r_index = pos_r_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
-            t_index[:batch_size // 2, 1:] = neg_index[:batch_size // 2]
-            h_index[batch_size // 2:, 1:] = neg_index[batch_size // 2:]
             fact_graph = self.fact_graph
+            if self.strict_negative:
+                h_index, t_index, r_index, valid_rows = self._strict_negative_triples(
+                    pos_h_index,
+                    pos_t_index,
+                    pos_r_index,
+                    fact_graph=self.fact_graph if self.train2_in_factgraph else self.fact_graph_supervision,
+                    node_type=self.fact_graph.node_type,
+                    num_entity=self.num_entity,
+                )
+                self._last_valid_row_mask = valid_rows
+                if not valid_rows.any():
+                    return torch.zeros(0, self.num_negative + 1, device=self.device)
+            else:
+                self._last_valid_row_mask = None
+                neg_index = torch.randint(self.num_entity, (batch_size, self.num_negative), device=self.device)
+                h_index = pos_h_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
+                t_index = pos_t_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
+                r_index = pos_r_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
+                t_index[:batch_size // 2, 1:] = neg_index[:batch_size // 2]
+                h_index[batch_size // 2:, 1:] = neg_index[batch_size // 2:]
             pred = self.model(fact_graph, h_index, t_index, r_index, all_loss=all_loss, metric=metric)
         return pred
-    
 
-    
     @torch.no_grad()
-    def _strict_negative(self, pos_h_index, pos_t_index, pos_r_index):
-        batch_size = len(pos_h_index)
-        any = -torch.ones_like(pos_h_index)
-        node_type = self.fact_graph.node_type
-        fact_graph = self.fact_graph if self.train2_in_factgraph else self.fact_graph_supervision        
-        
-        ####################### 
-        # sample negative tail # (pos_h, r, neg_t)
-        ####################### 
-        pattern = torch.stack([pos_h_index, any, pos_r_index], dim=-1)
-        pattern = pattern[:batch_size // 2]
-        pos_h_type = node_type[pattern[:, 0]]
-        
+    def _sample_negatives_from_mask(self, mask, pos_h, pos_t, pos_r, fact_graph, node_type, corrupt_tail=True):
+        if len(mask) == 0:
+            return torch.empty((0, self.num_negative), dtype=torch.long, device=self.device)
+        num_candidate = mask.sum(dim=-1)
+        if not (num_candidate > 0).all():
+            raise RuntimeError("Empty negative candidate set passed to negative sampler")
 
-        # Get positive indices
-        edge_index, num_t_truth = fact_graph.match(pattern)
-        t_truth_index = fact_graph.edge_list[edge_index, 1]
-        if self.neg_samp_strategy in ['degree', 'inv_degree']:
-            degree_in_rel = fact_graph.in_degree_per_rel
-            num_nodes_per_type = fact_graph.num_nodes_per_type
-
-        pos_index = torch.repeat_interleave(num_t_truth)
-        
-        
-        # remove undesired node type
-        if self.heterogeneous_negative:
-            pos_t_type = node_type[pos_t_index[:batch_size // 2]]
-            t_mask = pos_t_type.unsqueeze(-1) == node_type.unsqueeze(0)
-        else:
-            t_mask = torch.ones(len(pattern), self.num_entity, dtype=torch.bool, device=self.device)
-        # remove positive
-        t_mask[pos_index, t_truth_index] = 0 # remove positives
-        
-        ## sample tails not in fact graph
         if self.neg_samp_strategy in ['sans', 'degree', 'inv_degree']:
             if self.neg_samp_strategy == "sans":
                 k_mat = self.fact_graph.k_mat
-                pos_t = pos_t_index[:batch_size //2] # get pos_t
-                rw = util.get_sparse_rows(k_mat, pos_t) # get random walks of pos_t nodes
-                prob = torch.zeros_like(rw, dtype=torch.float)  # Initialize a result tensor
-                prob[t_mask] = (rw[t_mask] + 1) # mask
+                anchor = pos_t if corrupt_tail else pos_h
+                rw = util.get_sparse_rows(k_mat, anchor)
+                prob = torch.zeros_like(rw, dtype=torch.float)
+                prob[mask] = rw[mask] + 1
             else:
-                pos_r = pattern[:, 2]
-                if self.neg_samp_strategy == "degree":
-                    degree_values = degree_in_rel[pos_r + self.graph.num_relation].float()
-                else:  # inv_degree
-                    degree_values = num_nodes_per_type[pos_h_type].unsqueeze(1) - degree_in_rel[pos_r + self.graph.num_relation].float()
+                degree_in_rel = fact_graph.in_degree_per_rel
+                num_nodes_per_type = fact_graph.num_nodes_per_type
+                if corrupt_tail:
+                    if self.neg_samp_strategy == "degree":
+                        degree_values = degree_in_rel[pos_r + self.graph.num_relation].float()
+                    else:
+                        pos_h_type = node_type[pos_h]
+                        degree_values = num_nodes_per_type[pos_h_type].unsqueeze(1) - degree_in_rel[pos_r + self.graph.num_relation].float()
+                else:
+                    if self.neg_samp_strategy == "degree":
+                        degree_values = degree_in_rel[pos_r].float()
+                    else:
+                        pos_t_type = node_type[pos_t]
+                        degree_values = num_nodes_per_type[pos_t_type].unsqueeze(1) - degree_in_rel[pos_r].float()
                 prob = torch.zeros_like(degree_values, dtype=torch.float)
-                prob[t_mask] = degree_values[t_mask] + 1
-            neg_t_index = functional.multinomial(prob, self.num_negative, replacement=True)
-        else: # variadic sampling of negatives uniformly
-            # get the candidates in one list
-            neg_t_candidate = t_mask.nonzero()[:, 1]
-            # get number of candidates belonging to each triplet
-            num_t_candidate = t_mask.sum(dim=-1)
-            # sample num_negative from candidate list, knowing (over neg_t_candidate) how many belong to each triplet
-            neg_t_index = functional.variadic_sample(neg_t_candidate, num_t_candidate, self.num_negative)
-
-
-        ####################### 
-        # sample negative heads # (neg_h, r-1, pos_t)
-        ####################### 
-        pattern = torch.stack([any, pos_t_index, pos_r_index], dim=-1)
-        pattern = pattern[batch_size // 2:]
-        pos_t_type = node_type[pattern[:, 1]]
-        
-        edge_index, num_h_truth = fact_graph.match(pattern)
-        h_truth_index = fact_graph.edge_list[edge_index, 0]
-            
-        pos_index = torch.repeat_interleave(num_h_truth)
-        # remove undesired node type
-        if self.heterogeneous_negative:
-            pos_h_type = node_type[pos_h_index[batch_size // 2:]]
-            h_mask = pos_h_type.unsqueeze(-1) == node_type.unsqueeze(0)
+                prob[mask] = degree_values[mask] + 1
+            neg = functional.multinomial(prob, self.num_negative, replacement=True)
         else:
-            h_mask = torch.ones(len(pattern), self.num_entity, dtype=torch.bool, device=self.device)
-        # remove positive
-        h_mask[pos_index, h_truth_index] = 0
-        
-        if self.neg_samp_strategy in ['sans', 'degree', 'inv_degree']:
-            if self.neg_samp_strategy == "sans":                
-                pos_h = pos_h_index[batch_size // 2:] # get pos_h
-                rw = util.get_sparse_rows(k_mat, pos_h) # get random walks of pos_h nodes
-                prob = torch.zeros_like(rw, dtype=torch.float)  # Initialize a result tensor
-                prob[h_mask] = (rw[h_mask] + 1) # mask
-            else:
-                pos_r = pattern[:, 2]
-                if self.neg_samp_strategy == "degree":
-                    degree_values = degree_in_rel[pos_r].float()
-                else:   # inv_degree
-                    degree_values = num_nodes_per_type[pos_t_type].unsqueeze(1) - degree_in_rel[pos_r].float()
-                prob = torch.zeros_like(degree_values, dtype=torch.float)
-                prob[h_mask] = degree_values[h_mask] + 1
-            neg_h_index = functional.multinomial(prob, self.num_negative, replacement=True)
-        else: # variadic sampling of negatives uniformly
-            neg_h_candidate = h_mask.nonzero()[:, 1]
-            num_h_candidate = h_mask.sum(dim=-1)
-            neg_h_index = functional.variadic_sample(neg_h_candidate, num_h_candidate, self.num_negative)
-        
-        neg_index = torch.cat([neg_t_index, neg_h_index])
-        return neg_index
+            neg_candidate = mask.nonzero()[:, 1]
+            neg = functional.variadic_sample(neg_candidate, num_candidate, self.num_negative)
+
+        # Verify every sampled negative is valid (respects entity type and excludes known positives)
+        if not mask.gather(1, neg).all():
+            raise AssertionError("Negative sampler produced an invalid or positive candidate")
+        return neg
+
+    @torch.no_grad()
+    def _strict_negative_triples(self, pos_h_index, pos_t_index, pos_r_index, fact_graph, node_type, num_entity):
+        batch_size = len(pos_h_index)
+        corrupt_tail = torch.zeros(batch_size, dtype=torch.bool, device=self.device)
+        corrupt_tail[:batch_size // 2] = True
+
+        # Build masks for initial tail/head corruption split
+        tail_rows = torch.where(corrupt_tail)[0]
+        head_rows = torch.where(~corrupt_tail)[0]
+
+        t_mask = self._build_candidate_mask(
+            fact_graph, pos_h_index[tail_rows], pos_t_index[tail_rows], pos_r_index[tail_rows],
+            corrupt_tail=True, remove_pos=True, heterogeneous=self.heterogeneous_negative,
+            node_type=node_type, num_entity=num_entity,
+        )
+        h_mask = self._build_candidate_mask(
+            fact_graph, pos_h_index[head_rows], pos_t_index[head_rows], pos_r_index[head_rows],
+            corrupt_tail=False, remove_pos=True, heterogeneous=self.heterogeneous_negative,
+            node_type=node_type, num_entity=num_entity,
+        )
+
+        empty_t = t_mask.sum(dim=-1) == 0
+        empty_h = h_mask.sum(dim=-1) == 0
+        valid_rows = torch.ones(batch_size, dtype=torch.bool, device=self.device)
+
+        if empty_t.any() or empty_h.any():
+            flipped_to_head = tail_rows[empty_t]
+            flipped_to_tail = head_rows[empty_h]
+            if len(flipped_to_head) > 0:
+                corrupt_tail[flipped_to_head] = False
+                self._neg_flip_count += int(len(flipped_to_head))
+            if len(flipped_to_tail) > 0:
+                corrupt_tail[flipped_to_tail] = True
+                self._neg_flip_count += int(len(flipped_to_tail))
+
+            # Recompute masks after flipping sides
+            tail_rows = torch.where(corrupt_tail)[0]
+            head_rows = torch.where(~corrupt_tail)[0]
+            t_mask = self._build_candidate_mask(
+                fact_graph, pos_h_index[tail_rows], pos_t_index[tail_rows], pos_r_index[tail_rows],
+                corrupt_tail=True, remove_pos=True, heterogeneous=self.heterogeneous_negative,
+                node_type=node_type, num_entity=num_entity,
+            )
+            h_mask = self._build_candidate_mask(
+                fact_graph, pos_h_index[head_rows], pos_t_index[head_rows], pos_r_index[head_rows],
+                corrupt_tail=False, remove_pos=True, heterogeneous=self.heterogeneous_negative,
+                node_type=node_type, num_entity=num_entity,
+            )
+
+            still_empty_t = t_mask.sum(dim=-1) == 0
+            still_empty_h = h_mask.sum(dim=-1) == 0
+            if still_empty_t.any():
+                valid_rows[tail_rows[still_empty_t]] = False
+                self._neg_skip_count += int(still_empty_t.sum().item())
+                tail_rows = tail_rows[~still_empty_t]
+                t_mask = t_mask[~still_empty_t]
+            if still_empty_h.any():
+                valid_rows[head_rows[still_empty_h]] = False
+                self._neg_skip_count += int(still_empty_h.sum().item())
+                head_rows = head_rows[~still_empty_h]
+                h_mask = h_mask[~still_empty_h]
+            if still_empty_t.any() or still_empty_h.any():
+                logger.warning(
+                    "Skipped %d training triple(s) with zero valid head and tail negative candidates "
+                    "(cumulative flips=%d, skips=%d).",
+                    int((~valid_rows).sum().item()), self._neg_flip_count, self._neg_skip_count,
+                )
+
+        h_index = pos_h_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
+        t_index = pos_t_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
+        r_index = pos_r_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
+
+        if len(tail_rows) > 0:
+            neg_t = self._sample_negatives_from_mask(
+                t_mask, pos_h_index[tail_rows], pos_t_index[tail_rows], pos_r_index[tail_rows],
+                fact_graph, node_type, corrupt_tail=True,
+            )
+            t_index[tail_rows, 1:] = neg_t
+        if len(head_rows) > 0:
+            neg_h = self._sample_negatives_from_mask(
+                h_mask, pos_h_index[head_rows], pos_t_index[head_rows], pos_r_index[head_rows],
+                fact_graph, node_type, corrupt_tail=False,
+            )
+            h_index[head_rows, 1:] = neg_h
+
+        if not valid_rows.all():
+            h_index = h_index[valid_rows]
+            t_index = t_index[valid_rows]
+            r_index = r_index[valid_rows]
+
+        return h_index, t_index, r_index, valid_rows
+
+    @torch.no_grad()
+    def _strict_negative(self, pos_h_index, pos_t_index, pos_r_index):
+        fact_graph = self.fact_graph if self.train2_in_factgraph else self.fact_graph_supervision
+        h_index, t_index, _, valid_rows = self._strict_negative_triples(
+            pos_h_index, pos_t_index, pos_r_index,
+            fact_graph=fact_graph,
+            node_type=self.fact_graph.node_type,
+            num_entity=self.num_entity,
+        )
+        # Preserve legacy signature for callers inspecting negative indices
+        neg_t = t_index[:, 1:]
+        neg_h = h_index[:, 1:]
+        corrupted_t = (t_index[:, 1:] != t_index[:, :1]).any(dim=-1)
+        return torch.where(corrupted_t.unsqueeze(-1), neg_t, neg_h)
     
     
 @R.register("tasks.KnowledgeGraphCompletionBiomedInductive")
@@ -584,13 +735,15 @@ class KnowledgeGraphCompletionBiomedInductive(KnowledgeGraphCompletionBiomed, co
                  heterogeneous_negative=False, heterogeneous_evaluation=False, filtered_ranking=True,
                  fact_ratio=None, sample_weight=True,
                  full_batch_eval=False, 
-                 remove_pos=True):
+                 remove_pos=True,
+                 symmetric_relations=None):
         super(KnowledgeGraphCompletionBiomedInductive, self).__init__(model=model, criterion=criterion, metric=metric, 
                                                              num_negative=num_negative, margin=margin,
                                                              adversarial_temperature=adversarial_temperature, 
                                                              strict_negative=strict_negative,
                                                              filtered_ranking=filtered_ranking, fact_ratio=fact_ratio,
-                                                             sample_weight=sample_weight, full_batch_eval=full_batch_eval)
+                                                             sample_weight=sample_weight, full_batch_eval=full_batch_eval,
+                                                             symmetric_relations=symmetric_relations)
         self.heterogeneous_negative = heterogeneous_negative
         self.heterogeneous_evaluation = heterogeneous_evaluation
         self.remove_pos = remove_pos
@@ -603,6 +756,7 @@ class KnowledgeGraphCompletionBiomedInductive(KnowledgeGraphCompletionBiomed, co
         self.num_entity = dataset.num_entity
         self.num_relation = dataset.num_relation
         self.register_buffer("fact_graph", dataset.graph)
+        self._register_symmetric_relation_mask(dataset)
 
         if self.sample_weight:
             degree_hr = torch.zeros(self.num_entity, self.num_relation, dtype=torch.long)
@@ -636,28 +790,30 @@ class KnowledgeGraphCompletionBiomedInductive(KnowledgeGraphCompletionBiomed, co
             raise ValueError(f"Unsupported evaluation split: {self.split}")
         graph = getattr(self, "%s_graph" % self.split)
         pos_h_index, pos_t_index, pos_r_index = batch.t()
-        any = -torch.ones_like(pos_h_index)
         node_type = graph.node_type
 
-        pattern = torch.stack([pos_h_index, any, pos_r_index], dim=-1)
-        edge_index, num_t_truth = match_graph.match(pattern)
-        t_truth_index = match_graph.edge_list[edge_index, 1]
-        pos_index = torch.repeat_interleave(num_t_truth)
-        t_mask = torch.ones(batch_size, graph.num_node, dtype=torch.bool, device=self.device)
-        if self.remove_pos:
-            t_mask[pos_index, t_truth_index] = 0
-        if self.heterogeneous_evaluation:
-            t_mask[node_type.unsqueeze(0) != node_type[pos_t_index].unsqueeze(-1)] = 0
-
-        pattern = torch.stack([any, pos_t_index, pos_r_index], dim=-1)
-        edge_index, num_h_truth = match_graph.match(pattern)
-        h_truth_index = match_graph.edge_list[edge_index, 0]
-        pos_index = torch.repeat_interleave(num_h_truth)
-        h_mask = torch.ones(batch_size, graph.num_node, dtype=torch.bool, device=self.device)
-        if self.remove_pos:
-            h_mask[pos_index, h_truth_index] = 0
-        if self.heterogeneous_evaluation:
-            h_mask[node_type.unsqueeze(0) != node_type[pos_h_index].unsqueeze(-1)] = 0
+        t_mask = self._build_candidate_mask(
+            match_graph,
+            pos_h_index,
+            pos_t_index,
+            pos_r_index,
+            corrupt_tail=True,
+            remove_pos=self.remove_pos,
+            heterogeneous=self.heterogeneous_evaluation,
+            node_type=node_type,
+            num_entity=graph.num_node,
+        )
+        h_mask = self._build_candidate_mask(
+            match_graph,
+            pos_h_index,
+            pos_t_index,
+            pos_r_index,
+            corrupt_tail=False,
+            remove_pos=self.remove_pos,
+            heterogeneous=self.heterogeneous_evaluation,
+            node_type=node_type,
+            num_entity=graph.num_node,
+        )
 
         mask = torch.stack([t_mask, h_mask], dim=1)
         target = torch.stack([pos_t_index, pos_h_index], dim=1)
@@ -750,77 +906,38 @@ class KnowledgeGraphCompletionBiomedInductive(KnowledgeGraphCompletionBiomed, co
         else:
             # train
             if self.strict_negative:
-                neg_index = self._strict_negative(pos_h_index, pos_t_index, pos_r_index)
+                h_index, t_index, r_index, valid_rows = self._strict_negative_triples(
+                    pos_h_index,
+                    pos_t_index,
+                    pos_r_index,
+                    fact_graph=graph,
+                    node_type=graph.node_type,
+                    num_entity=graph.num_node,
+                )
+                self._last_valid_row_mask = valid_rows
+                if not valid_rows.any():
+                    return torch.zeros(0, self.num_negative + 1, device=self.device)
             else:
-                neg_index = torch.randint(self.num_entity, (batch_size, self.num_negative), device=self.device)
-            h_index = pos_h_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
-            t_index = pos_t_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
-            r_index = pos_r_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
-            t_index[:batch_size // 2, 1:] = neg_index[:batch_size // 2]
-            h_index[batch_size // 2:, 1:] = neg_index[batch_size // 2:]
+                self._last_valid_row_mask = None
+                neg_index = torch.randint(graph.num_node, (batch_size, self.num_negative), device=self.device)
+                h_index = pos_h_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
+                t_index = pos_t_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
+                r_index = pos_r_index.unsqueeze(-1).repeat(1, self.num_negative + 1)
+                t_index[:batch_size // 2, 1:] = neg_index[:batch_size // 2]
+                h_index[batch_size // 2:, 1:] = neg_index[batch_size // 2:]
             pred = self.model(graph, h_index, t_index, r_index, all_loss=all_loss, metric=metric)
         return pred
 
     @torch.no_grad()
     def _strict_negative(self, pos_h_index, pos_t_index, pos_r_index):
-        batch_size = len(pos_h_index)
-        any = -torch.ones_like(pos_h_index)
         graph = getattr(self, "%s_graph" % self.split)
-        node_type = graph.node_type
-        fact_graph = graph
-        
-        ####################### 
-        # sample negative heads # (pos_h, r, neg_t)
-        ####################### 
-        pattern = torch.stack([pos_h_index, any, pos_r_index], dim=-1)
-        pattern = pattern[:batch_size // 2]
-        pos_h_type = node_type[pattern[:, 0]]
-        
-        # Get positive indices
-        edge_index, num_t_truth = fact_graph.match(pattern)
-        t_truth_index = fact_graph.edge_list[edge_index, 1]
-        pos_index = torch.repeat_interleave(num_t_truth)
-        
-        # remove undesired node type
-        if self.heterogeneous_negative:
-            pos_t_type = node_type[pos_t_index[:batch_size // 2]]
-            t_mask = pos_t_type.unsqueeze(-1) == node_type.unsqueeze(0)
-        else:
-            t_mask = torch.ones(len(pattern), self.num_entity, dtype=torch.bool, device=self.device)
-        # remove positive
-        t_mask[pos_index, t_truth_index] = 0
-        
-        # variadic sampling of negatives uniformly
-        neg_t_candidate = t_mask.nonzero()[:, 1]
-        num_t_candidate = t_mask.sum(dim=-1)
-        neg_t_index = functional.variadic_sample(neg_t_candidate, num_t_candidate, self.num_negative)
-
-
-        ####################### 
-        # sample negative heads # (neg_h, r-1, pos_t)
-        ####################### 
-        pattern = torch.stack([any, pos_t_index, pos_r_index], dim=-1)
-        pattern = pattern[batch_size // 2:]
-        pos_t_type = node_type[pattern[:, 1]]
-        
-        edge_index, num_h_truth = fact_graph.match(pattern)
-        h_truth_index = fact_graph.edge_list[edge_index, 0]
-            
-        pos_index = torch.repeat_interleave(num_h_truth)
-        
-        # remove undesired node type
-        if self.heterogeneous_negative:
-            pos_h_type = node_type[pos_h_index[batch_size // 2:]]
-            h_mask = pos_h_type.unsqueeze(-1) == node_type.unsqueeze(0)
-        else:
-            h_mask = torch.ones(len(pattern), self.num_entity, dtype=torch.bool, device=self.device)
-        # remove positive
-        h_mask[pos_index, h_truth_index] = 0
-        
-        # variadic sampling of negatives uniformly
-        neg_h_candidate = h_mask.nonzero()[:, 1]
-        num_h_candidate = h_mask.sum(dim=-1)
-        neg_h_index = functional.variadic_sample(neg_h_candidate, num_h_candidate, self.num_negative)
-    
-        neg_index = torch.cat([neg_t_index, neg_h_index])
-        return neg_index
+        h_index, t_index, _, _ = self._strict_negative_triples(
+            pos_h_index, pos_t_index, pos_r_index,
+            fact_graph=graph,
+            node_type=graph.node_type,
+            num_entity=graph.num_node,
+        )
+        neg_t = t_index[:, 1:]
+        neg_h = h_index[:, 1:]
+        corrupted_t = (t_index[:, 1:] != t_index[:, :1]).any(dim=-1)
+        return torch.where(corrupted_t.unsqueeze(-1), neg_t, neg_h)
